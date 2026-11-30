@@ -1,0 +1,25 @@
+[1] fresh boot on the sample project
+  {"version":12,"chars":7,"roninUlt":7,"maxSize":200,"dr":80,"rail":"版本 0.9.12 · 本地优先"}
+  ok   boots at v12
+  ok   the roster is intact
+  ok   the Ronin ult is 7 s out of the box
+  ok   the rail shows 0.9.12
+
+[2] every editor view renders
+  ok   overview renders content
+  ok   arena renders content
+  ok   fighters renders content
+  ok   relics renders content
+  ok   battle renders content
+
+[3] survival HUD keeps the enemy list top-right and no tray
+  {"enemies":2,"rightCol":{"x":1093,"w":355},"trays":1,"bottomTrays":0,"win":1466}
+  ok   two hunter rows are listed
+  ok   only the player tray exists in survival
+  ok   that tray is not in the bottom bar
+  ok   the hunter list is on the right
+
+[4] no console errors anywhere
+  ok   no page errors were raised
+
+ALL CHECKS PASSED

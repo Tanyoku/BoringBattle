@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Entry art — single</title>
+<style>
+  html,body { margin:0; background:#080b10; overflow:hidden; }
+  canvas { display:block; width:100vw; height:100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="../js/data.js"></script>
+<script src="../js/util.js"></script>
+<script src="../js/render.js"></script>
+<script src="../js/entry-art.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const id = q.get('id') || 'char_newleaf';
+  const aw = q.get('aw') === '1';
+  const dir = Number(q.get('dir') || 1);
+  const p = SF.DATA.sampleProject();
+  let c = p.characters.concat([SF.DATA.dummyCharacter()]).find(x => x.id === id) || p.characters[0];
+  if (aw && SF.DATA.characterHasAwaken(c)) c = SF.DATA.awakenCharacter(c);
+  const cv = document.getElementById('c');
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const w = innerWidth, h = innerHeight;
+  cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const g = ctx.createLinearGradient(0,0,w,h);
+  g.addColorStop(0,'#0b1016'); g.addColorStop(.55,'#0a0e13'); g.addColorStop(1,'#121820');
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  // guide boxes
+  ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=1;
+  for (let x=0;x<w;x+=100){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  for (let y=0;y<h;y+=100){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  SF.Render.drawEntryPortrait(ctx, c, { x: w*.5, y: h*.9, height: h*.78, dir, time: 1.4, awakened: aw });
+  ctx.fillStyle='rgba(216,255,95,.65)'; ctx.font='11px Consolas';
+  ctx.fillText(`${c.name} · ${c.form}${aw?' · awakened':''}`, 18, 24);
+</script>
+</body>
+</html>

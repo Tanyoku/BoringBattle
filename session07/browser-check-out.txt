@@ -1,0 +1,62 @@
+[1] fresh boot on the v14 sample
+  {"ready":true,"version":14,"chars":8,"vector":{"name":"矢量之王","form":"vector"},"relics":["袖珍脉冲","便携式液氮"],"rail":"版本 0.9.14 · 本地优先"}
+  ok   the app boots at v14
+  ok   eight default fighters including Vector King
+  ok   Vector King uses the new vector form
+  ok   both new relics are in the pool
+  ok   the rail shows 0.9.14
+
+[2] character editor exposes the new form and pulse skill
+  {"name":"矢量之王","activeForm":"vector","vectorCard":true,"preview":true,"tabText":"\n                ◆基础42px✦矢量射线2.1/s1一技能8s2二技能6.5s★大招24s◈被动0 个特性\n              "}
+  ok   the editor opens 矢量之王
+  ok   the vector form is selectable and active
+  {"activeShape":"pulse","pulseCard":true,"hasText":true}
+  ok   skill 1 is the 矢量脉冲 shape
+  ok   the editor explains the beam
+  {"dimensionNote":true,"oneDimDps":true,"shape":"vector"}
+  ok   the normal tab explains the dimension volley
+  ok   the normal attack uses the vector ray shape
+
+[3] relic editor shows 袖珍脉冲 and 便携式液氮
+  {"pocket":true,"nitro":true,"pocketDesc":true,"nitroDesc":true}
+  ok   袖珍脉冲 exists with its description
+  ok   便携式液氮 exists with its description
+
+[4] training: HUD dimension counter under the cooldown bar
+  {"dim":2,"rowText":"矢量维数×2每 +1 维，普攻 +1 道射线","rowHtml":"\n          <span>矢量维数</span><b>×2</b><i>每 +1 维，普攻 +1 道射线</i>\n        ","underMoves":true,"p1":{"name":"矢量之王","hp":300},"phase":"fighting"}
+  ok   袖珍脉冲 starts the battle at dimension 2
+  ok   矢量维数 is rendered under the cooldown bar
+
+[5] normal attack fires two parallel vector rays
+  {"count":2,"ys":[583,599],"xs":[805,807],"damage":[8,8],"p1Dim":2}
+  ok   two rays spawn at dimension 2
+  ok   the rays are parallel lanes
+  ok   each ray books 8 damage separately
+
+[6] pulse beam: wide, multi-hit, forward knockback
+  {"beam":{"width":54,"length":2400,"frontAtShot":613,"breakable":false,"dir":1},"dmg":24,"alive":true,"hudDim":2}
+  ok   the beam is wide and long
+  ok   the beam is unbreakable
+  ok   it lands several damage ticks
+  ok   the beam is still alive on the training dummy
+
+[7] 矢量升维: dimension +1, homing window and battlefield overlay
+  {"before":2,"after":3,"ultUntil":9.75,"ultCd":16.55,"hudUltHeight":98.5119,"rowText":"矢量维数×3每 +1 维，普攻 +1 道射线","rowUlt":true,"chip":["矢量升维"],"wash":true}
+  ok   the ultimate raises dimension from 2 to 3
+  ok   the HUD counter follows immediately
+  ok   the HUD gets the 矢量升维 chip and glow
+  ok   the homing window has ~9.75 s left
+  ok   便携式液氮 makes the ultimate cooldown 16.8 s
+  ok   the ultimate cooldown sweep starts full
+
+[8] 矢量加护: 40 shield + 50% speed + 2 s
+  {"shield":40,"speed":50,"remain":1.95,"haste":false,"chip":["护盾 40","矢量升维","矢量加速"]}
+  ok   the shield is 40
+  ok   the speed buff is +50% for ~2 s
+  ok   no hidden attack-speed buff
+  ok   the HUD shows the shield and 矢量加速
+
+[9] no runtime errors
+  ok   no console exceptions during the run
+
+ALL V14 BROWSER CHECKS PASSED

@@ -1,0 +1,74 @@
+[1] fresh boot on the v13 sample
+  {"ready":true,"version":13,"chars":7,"hp":[300,312,330,285,295,300,300],"rail":"版本 0.9.13 · 本地优先","slowmo":true,"slowMode":false}
+  ok   the app boots at v13
+  ok   seven default fighters at ~300 HP
+  ok   the lobby ships the new tempo fields
+
+[2] battle setup exposes slow mode + cinematic toggles
+  {"slowMode":true,"slowmo":true,"aiSlowmo":true,"summary":"时间流速常规 · 100% · 慢镜头","optionsText":"\n                  \n                  对战计时\n                    \n                      1 分钟 · 60 秒1.5 分钟 · 90 秒2 分钟 · 120 秒3 分钟 · 180 秒5 分钟 · 300 秒\n                    \n                  \n                  AI 难度\n                    \n                      游荡 · 反应慢，会犹豫，还会漏看飞来的投射物。标准 · 会先看你的动作再反应，偶尔会抓破绽。激流 · 会贴身紧逼，但反应仍是人的速度。\n                    \n                  \n                  小兵强度\n                    \n                      无 · 场地干净少量 · 零星游荡普通 · 持续骚扰大量 · 清场压力\n                    \n                  \n                  战斗节奏\n                    慢速模式 · 75%\n                    慢镜头特写\n                    AI 慢镜头\n                    本场时间流速 100% · 玩家触发时降到 50% 持续 1 秒\n                  \n                  额外规则小兵干扰\n                "}
+  ok   a slow-mode switch exists
+  ok   a cinematic switch exists
+  ok   an AI-cinematic switch exists
+  ok   the summary shows 100% + slow motion
+  ok   the options explain the 75% rule
+
+[3] slow mode: 75% world speed
+  {"lobby":true,"active":true}
+  ok   the slow-mode switch writes the lobby value
+  ok   the options explain the new 75% state
+  {"base":0.75,"scale":0.75,"slowMode":true,"hud":"慢速模式 · 时间 75%","cls":"hud-speed is-slow"}
+  ok   slow mode base is 75%
+  ok   the HUD says 慢速模式 · 时间 75%
+
+[4] skill close-up: 50%, dim stage, highlighted character
+  {"scale":0.5,"cine":{"active":true,"enabled":true,"slowMode":true,"timeScale":0.5,"baseTimeScale":0.75,"triggers":[{"id":"cine_1","fighterId":"f_p1","fighterName":"新叶忍者","kind":"skill","slot":"skill1","label":"五把飞刀","color":"#ff826e","started":4.0666666666666575,"until":5.0666666666666575,"remaining":0.8833333333333337,"progress":0.11666666666666625}]},"hud":"慢镜头 · 时间 50%","cls":"hud-speed is-slowmo","boost":true,"preZoom":1.4088516059081202}
+  ok   skill cast drops the world to 50%
+  ok   the cinematic is active for the Newleaf Ninja
+  ok   the HUD reports the slow-motion state
+  ok   the passive aura is up at the same time
+  framing: {"zoom":1.4666790343470193,"p1x":333.04298410264545,"p2x":1359.7183081455591,"w":1566,"camera":392.92715290573466}
+  ok   the camera only nudges in slightly (<= +10% zoom)
+  ok   both fighters stay on screen during the close-up
+  blink: {"ok":true,"scale":0.5,"kind":"blink"}
+  ok   right blink also triggers the close-up
+
+[5] Newleaf ultimate rains knives from above
+  {"scale":0.5,"from":"top","spawnTop":true,"count":8,"allTop":true,"minY":-53.28645897295738,"maxY":219.4154523581873,"xs":[1667,1042,1523,650,1350]}
+  ok   the barrage is configured to fall from the top
+  ok   150-knife ultimate spawns knives
+  ok   new knives spawn above the screen moving down
+  ok   all knives enter from the upper half
+
+[6] 品粪师 ultimate: 10 s toxic state
+  {"ult":true,"remaining":9.8,"scale":0.5,"cinematic":true,"chip":"潜能爆发攻击↑"}
+  ok   潜能爆发 is active for 10 seconds
+  ok   the HUD shows a 潜能爆发 chip
+  ok   the ultimate also gets a close-up
+
+[7] editor slow-mo switches and the two new relics
+  {"fields":{"normal":true,"skill1":true,"passive":true},"relicNames":["疾行鞋","软垫","拆地证","线轴","春天芽","回环之物","八爪鱼干","鸟毛","奥义流星","护盾吸取","折扣券","锈蚀活塞","血符纹"],"values":{"normal":true,"skill1":false,"passive":false}}
+  ok   normal attack has a slow-mo switch
+  ok   each skill has a slow-mo switch
+  ok   the passive has a slow-mo switch
+  ok   the switches really edit the character data
+  ok   锈蚀活塞 and 血符纹 are in the available relic pool
+
+[7b] the new switches survive a save + reload
+  {"normal":true,"skill1":false,"passive":false,"version":13}
+  ok   normal attack keeps its enabled switch
+  ok   skill 1 keeps its disabled switch
+  ok   the passive keeps its disabled switch
+
+[8] a v12 save opens with edited values intact
+  {"version":13,"lanHp":300,"shiHp":260,"shiName":"我改过的蚀","leafFrom":"top","relics":["锈蚀活塞","血符纹"],"hpAll":[300,260,330,285,295,300,300]}
+  ok   the stored v12 save becomes v13
+  ok   an untouched default HP becomes 300
+  ok   the player-edited 260 HP is preserved
+  ok   the player-edited name is preserved
+  ok   the ninja ultimate migrates to the top
+  ok   the two new relics are added to the save
+
+[9] console errors
+  ok   no page errors were raised
+
+ALL V13 BROWSER CHECKS PASSED

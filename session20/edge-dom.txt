@@ -1,0 +1,41 @@
+﻿msedge.exe : [1130/210644.724:ERROR:third_party\crashpad\crashpad\client\crashpad_client_win.cc:457] OpenProcess: 拒绝访问。
+ (0x5)
+所在位置 行:1 字符: 397
++ ... -profile2"; & $edge --headless=new --disable-gpu --no-sandbox --user- ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([1130/210644.72...ss: 拒绝访问。 (0x5):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[12348:5836:1130/210644.966:FATAL:mojo\public\cpp\platform\platform_channel.cc:187] Check failed: . : 拒绝访问。 (0x5)
+[1130/210644.966:ERROR:third_party\crashpad\crashpad\client\crashpad_client_win.cc:159] crash server failed to launch
+[12348:3008:1130/210644.974:ERROR:chrome\installer\util\google_update_settings_win.cc:546] Failed opening key Software\
+Microsoft\EdgeUpdate\ClientStateMedium\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} to set usagestats; result: 5
+[12348:3008:1130/210644.976:ERROR:chrome\installer\util\google_update_settings_win.cc:589] Failed opening key Software\
+Microsoft\EdgeUpdate\ClientStateMedium\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} to set urlstats; result: 5
+[12348:27116:1130/210645.088:ERROR:content\browser\network_sandbox.cc:472] Failed to grant sandbox access to cache dire
+ctory C:\Users\hp\Documents\deepseek-harness\default-workspace\sidebrawl\session20\edge-profile2\Default\Cache\Cache_Da
+ta: 拒绝访问。 (0x5)
+[12348:27116:1130/210645.099:ERROR:content\browser\network_sandbox.cc:392] Failed to grant sandbox access to SharedDict
+ionary directory C:\Users\hp\Documents\deepseek-harness\default-workspace\sidebrawl\session20\edge-profile2\Default\Sha
+red Dictionary: 拒绝访问。 (0x5)
+[12348:27116:1130/210645.123:ERROR:content\browser\network_sandbox.cc:591] Failed to grant sandbox access to network co
+ntext data directory C:\Users\hp\Documents\deepseek-harness\default-workspace\sidebrawl\session20\edge-profile2\Default
+\Network: 拒绝访问。 (0x5)
+[12348:39756:1130/210645.268:ERROR:chrome\installer\util\google_update_settings_win.cc:546] Failed opening key Software
+\Microsoft\EdgeUpdate\ClientStateMedium\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} to set usagestats; result: 5
+[12348:3904:1130/210645.320:ERROR:content\browser\network_sandbox_grant_result_helper.cc:108] Encountered error while m
+igrating network context data or granting sandbox access for C:\Users\hp\Documents\deepseek-harness\default-workspace\s
+idebrawl\session20\edge-profile2\Default\Network. Result: 6: 操作成功完成。 (0x0)
+[12348:32856:1130/210645.350:ERROR:content\browser\network_sandbox.cc:472] Failed to grant sandbox access to cache dire
+ctory C:\Users\hp\Documents\deepseek-harness\default-workspace\sidebrawl\session20\edge-profile2\Default\Storage\ext\ih
+mafllikibpmigkcoadcmckbfhibefp\def\Cache\Cache_Data: 拒绝访问。 (0x5)
+[12348:32856:1130/210645.356:ERROR:content\browser\network_sandbox.cc:392] Failed to grant sandbox access to SharedDict
+ionary directory C:\Users\hp\Documents\deepseek-harness\default-workspace\sidebrawl\session20\edge-profile2\Default\Sto
+rage\ext\ihmafllikibpmigkcoadcmckbfhibefp\def\Shared Dictionary: 拒绝访问。 (0x5)
+[12348:32856:1130/210645.358:ERROR:content\browser\network_sandbox.cc:591] Failed to grant sandbox access to network co
+ntext data directory C:\Users\hp\Documents\deepseek-harness\default-workspace\sidebrawl\session20\edge-profile2\Default
+\Storage\ext\ihmafllikibpmigkcoadcmckbfhibefp\def\Network: 拒绝访问。 (0x5)
+[12348:3904:1130/210645.408:ERROR:content\browser\network_sandbox_grant_result_helper.cc:108] Encountered error while m
+igrating network context data or granting sandbox access for C:\Users\hp\Documents\deepseek-harness\default-workspace\s
+idebrawl\session20\edge-profile2\Default\Storage\ext\ihmafllikibpmigkcoadcmckbfhibefp\def\Network. Result: 6: 操作成功完成。 (
+0x0)

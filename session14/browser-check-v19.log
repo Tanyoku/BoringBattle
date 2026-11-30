@@ -1,0 +1,101 @@
+[1] fresh boot on the v18 sample
+  ok  save schema is v18
+  ok  the rail shows 0.9.19
+  ok  the lobby starts in duel
+  ok  the seat difficulties exist
+  ok  auto-rematch starts off
+  ok  four fist silhouettes are exposed
+
+[2] 拳影 art sheet
+  ok  the art sheet was written
+
+[3] 斗蛐蛐 in the lobby
+  ok  the lobby lists five modes
+  ok  the mode list includes 斗蛐蛐
+  ok  duel is the active mode card
+  ok  the ai mode card becomes active
+  ok  both combatant tags are AI seats
+  ok  both seats have their own difficulty select
+  ok  the start button reads 开始观战
+  ok  the auto-rematch switch exists
+  ok  the summary shows both AI difficulties
+  ok  the summary shows the spectator row
+
+[4] an AI vs AI match starts and fights itself
+  ok  the battle config is an ai match
+  ok  both seats are AI
+  ok  each seat keeps its own difficulty
+  ok  the seat labels are AI 1 / AI 2
+  ok  the auto-rematch setting reached the battle
+  ok  the spectator bar is on screen
+  ok  the spectator bar has speed + auto-rematch buttons
+  ok  the HUD tags both sides as AI
+  ok  both cooldown trays are AI trays
+  ok  every skill chip reads AUTO
+  ok  no keyboard hint is shown
+  ok  no local player is registered
+  ok  the simulation advances with no input
+  ok  AI 1 moves on its own
+  ok  AI 2 moves on its own
+  ok  both AIs deal damage
+
+[5] the four fists rotate in the live battle
+  ok  eight punches rotate through all four variants
+  ok  one of each silhouette is staged for the shot
+
+[6] spectator controls: speed, pause, auto-rematch
+  ok  the speed starts at x1
+  ok  the speed button switches to x2
+  ok  the speed button label follows
+  ok  the HUD speed readout follows
+  ok  the pause card is the spectator version
+  ok  the pause card lists both AI seats
+  ok  pausing stops the simulation flag
+  ok  resume clears the pause state
+  ok  the auto-rematch toggle turns off
+  ok  the toggle label follows
+
+[6b] spectator keyboard shortcuts and the real fast-forward rate
+  ok  T switches the fast-forward on
+  ok  the speed button label follows T
+  ok  ×2 really runs about twice as many fixed simulation steps
+  ok  Esc opens the spectator pause card
+  ok  Esc resumes the spectator view
+
+[7] the 斗蛐蛐 result card
+  ok  the result card is the AI version
+  ok  the winner is named in the title
+  ok  both score lines are shown
+  ok  the winner column is highlighted once
+  ok  the reason names AI 2
+  ok  the result offers restart / auto-rematch / quit
+
+[7b] auto-rematch deals the next round
+  ok  the result card turns auto-rematch on
+  ok  the result card shows the closing label
+  ok  the result card counts down
+  ok  a new round started by itself
+  ok  the new round is fresh (full health)
+  ok  auto-rematch survives the restart
+
+[8] duel mode regression
+  ok  duel still shows 玩家 01
+  ok  duel start button reads 开始对战
+  ok  duel uses the single AI difficulty
+  ok  duel hides the auto-rematch switch
+  ok  duel P1 is human again
+  ok  the keyboard player is registered
+  ok  the HUD tag is P1 / 对手 again
+  ok  the spectator bar is gone
+  ok  the key hints are back
+  ok  duel punches still cycle the four images
+  ok  the fist hitbox is still 32 px
+
+[9] console / page errors
+  ok  no console or page errors
+
+ALL OK — 74 checks
+
+(Recorded from the last successful run of browser-check-v19.js against
+ http://127.0.0.1:8765 and headless Edge on port 9444. The script itself
+ re-runs the same 74 checks on demand; see session14/README.md.)

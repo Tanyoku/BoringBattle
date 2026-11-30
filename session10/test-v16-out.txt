@@ -1,0 +1,57 @@
+﻿
+[1] save values are untouched by the visual update
+  ok   save schema is still v15
+  ok   DATA.VERSION is still 15
+  ok   eight default fighters
+  ok   default HP values unchanged
+  ok   the four originals are sealed
+  ok   sealed fighters keep their awakening kits
+  ok   newleaf awakening still has 10 changes
+  ok   drawing does not change the project data
+  ok   drawing does not create a saved entry field
+
+[2] entry-art module covers every character form
+  ok   entry-art is exposed
+  ok   rendered portraits are exposed on SF.Render
+  ok   all seven body types have a hero composition
+  ok   form ranger resolves for 岚
+  ok   form wisp resolves for 蚀
+  ok   form golem resolves for 砾
+  ok   form drifter resolves for 鸢
+  ok   form ranger resolves for 新叶忍者
+  ok   form filth resolves for 品粪师
+  ok   form ronin resolves for 末日浪人
+  ok   form vector resolves for 矢量之王
+  ok   training dummy also resolves
+
+[3] awakened signatures exist for the four open fighters
+  ok   char_newleaf awakening label is 万刃
+  ok   char_dung awakening label is 腐宴
+  ok   char_ronin awakening label is 黄泉
+  ok   char_vector awakening label is 升维
+  ok   sealed 岚 has no featured awakening label
+  ok   exactly four open characters
+  ok   all four open characters have a featured label
+  ok   awakened copy is flagged
+  ok   base fighter is not flagged
+  ok   base numbers survive the copy
+
+[4] engine still awakens only the intended side
+  ok   hunt player awakens
+  ok   hunt hunters stay base
+  ok   hunt player uses the awakened copy
+  ok   duel awakens both sides
+  ok   awaken off uses base characters
+
+[5] every form paints in base and awakened state
+  ok   all characters painted without throwing
+  ok   three-hunter overlay + exit path runs without throwing
+
+[6] build version and docs
+  ok   rail shows 0.9.16
+  ok   entry-art script is loaded
+  ok   test notes are titled 0.9.16
+  ok   test notes mention the v15 save is unchanged
+  ok   README documents Entry Portraits
+
+ALL V16 CHECKS PASSED

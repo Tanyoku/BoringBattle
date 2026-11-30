@@ -1,0 +1,14 @@
+[1] the shot-config panel
+  {"max":"200","min":"4","value":"40","hint":"4–200 px","rect":[1216,1224,150,36],"head":"弹体呈扇形散开；外观形状只改变样子和大小，速度决定水平飞行快慢。弹体大小同时决定外观和判定范围，4–200 px，每个角色的每一招都能单独设置。所有飞行弹体都不会被地形挡住，也不会在射程尽头消失——命中敌人或飞出场外一小段时间后才消失。"}
+  ok   the size field exists with the 4–200 range
+  ok   its range says 4–200
+  ok   the panel copy mentions the per-character range
+
+[2] the Ronin ultimate in the HUD
+  {"running":true,"remaining":5.8,"duration":7,"count":12,"status":["送葬 · 免伤 80%"],"trayCd":["","","","59"]}
+  ok   the ultimate runs
+  ok   it is a 7 s window
+  ok   the status chip says 免伤 80%
+  ok   the ultimate cooldown shows in the tray
+
+ALL CHECKS PASSED

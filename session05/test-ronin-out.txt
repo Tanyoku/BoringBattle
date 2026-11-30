@@ -1,0 +1,43 @@
+﻿
+[1] the data: 7 s, 80% reduction, nothing else moved
+  ok   the sample ult lasts 7 s
+  ok   still 75 blink-slashes
+  ok   still a 340 px standoff
+  ok   the ultimate cooldown is still 60 s
+  ok   each slash still deals 1 damage
+  ok   the reduction is 80%
+  ok   the data version is 12
+  ok   normal attack 断末斩 is still 26 damage / 0.62 aps
+  ok   海啸斩 is still 55 damage / 18 s cooldown
+  ok   五连无明 is still 5 hits of 26 over 1 s
+  ok   205 HP / 305 speed are untouched
+
+[2] the v11 -> v12 migration
+  ok   a v11 save is migrated to 7 s
+  ok   the save is stamped as v12
+  ok   reopening a v12 save keeps 7 s
+  ok   a customised 20 s duration is left alone
+  ok   a save without the Ronin gets him at 7 s
+  ok   the migration leaves hits / standoff / damage alone
+
+[3] the engine: 7 seconds, 75 slashes
+  ok   the ultimate started
+  ok   it lasts 7 s
+  ok   the interval is 7 s / 75 hits
+  ok   the start label says 80%
+  ok   all 75 slashes land
+  ok   75 one-damage hits still deal exactly 75
+  ok   the ultimate is over after ~7 s
+  ok   the 15 s duration is gone
+
+[4] the flat damage reduction is 80%
+  ok   no ultimate: 100 damage lands
+  ok   the ultimate is running
+  ok   during the ultimate 100 damage is cut to 20
+  ok   the flat 80% is applied before the DR curve
+  ok   after the ultimate full damage returns
+
+[5] a 12 s AI duel with the shortened ultimate runs clean
+  ok   a 30 s duel on 台阶 runs clean
+
+ALL CHECKS PASSED

@@ -1,0 +1,40 @@
+[1] boot + data
+  ok   the app booted
+  ok   the project is v12
+  ok   弹体大小 tops out at 200
+  ok   the Ronin ult ships at 7 s
+  ok   the 80% reduction constant is exported
+
+[2] the editor field for two different characters
+  ok   char_newleaf: 18 → 120 px (input max 200, field shows 120)
+  ok   char_dung: 28 → 88 px (input max 200, field shows 88)
+  ok   char_ronin: 40 → 150 px (input max 200, field shows 150)
+
+[3] the sizes survive a save + reload
+  ok   新叶忍者 keeps 120 px
+  ok   品粪师 keeps 88 px
+  ok   末日浪人 keeps 150 px
+  ok   the save is still v12
+
+[4] the battle HUD
+  {"hasTray":true,"hasCard":true,"tray":{"x":18,"y":99,"w":355,"h":87,"bottom":186},"card":{"x":18,"y":16,"w":355,"h":76,"bottom":92},"bottomTrays":0,"leftTrays":1,"viewport":[1466,843],"skills":[{"slot":"normal","owner":"f_p1","cdText":"","cdHeight":"0%"},{"slot":"skill1","owner":"f_p1","cdText":"","cdHeight":"0%"},{"slot":"skill2","owner":"f_p1","cdText":"","cdHeight":"0%"},{"slot":"ultimate","owner":"f_p1","cdText":"","cdHeight":"0%"}]}
+  ok   the P1 tray exists
+  ok   no tray is left in the bottom bar
+  ok   the P1 tray lives in the top-left panel column
+  ok   the tray sits under the health bar
+  ok   the tray is in the top-left of the screen
+  ok   all four skill boxes are present
+  cooldown readout: [{"slot":"normal","text":"","h":"0%"},{"slot":"skill1","text":"2.0","h":"65%"},{"slot":"skill2","text":"2.8","h":"40%"},{"slot":"ultimate","text":"41","h":"100%"}]
+  ok   cooldown text is live
+
+[5] a local-versus HUD puts each tray under its own health bar
+  {"p1t":{"x":18,"y":99},"p1c":{"x":18,"y":16,"bottom":92},"p2t":{"x":1093,"y":99},"p2c":{"x":1093,"y":16,"bottom":92},"bottomTrays":0,"viewport":[1466,843]}
+  ok   local versus shows both trays
+  ok   both trays are under their own card
+  ok   P2 tray is on the right half
+  ok   nothing left at the bottom
+
+[6] console errors
+  ok   no page errors were raised
+
+ALL CHECKS PASSED

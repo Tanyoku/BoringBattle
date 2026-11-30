@@ -1,0 +1,77 @@
+[1] fresh boot on the v15 save
+  {"ready":true,"version":15,"rail":"版本 0.9.16 · 本地优先","chars":8,"entry":true,"forms":["ranger","filth","ronin","vector","wisp","golem","drifter"]}
+  ok   the app boots
+  ok   save schema is still v15
+  ok   the rail shows 0.9.16
+  ok   entry art API is loaded
+  ok   all seven body types are covered
+
+[2] duel entry: slide in, hold, slide out, HUD returns
+  {"phase":"countdown","countdown":3.05,"entry":{"enter":0.38,"exit":0,"visible":true,"left":["新叶忍者"],"right":["末日浪人"]},"hudEntry":true}
+  ok   the duel starts in the countdown
+  ok   the player portrait is on the left
+  ok   the opponent portrait is on the right
+  ok   the entry overlay is visible
+  ok   the HUD has stepped aside for the countdown
+  ok   the portraits have started sliding
+  {"phase":"countdown","enter":1,"hud":true}
+  ok   both portraits reach their mark
+  ok   the HUD stays hidden while the countdown holds
+  {"phase":"fighting","exit":0.17,"visible":true,"hud":true}
+  ok   the fight starts after the countdown
+  ok   the portraits are sliding out
+  {"exit":1,"visible":false,"hud":false}
+  ok   the entry overlay is fully removed
+  ok   the HUD comes back after the portraits leave
+
+[3] hunt entry: the whole hunter squad lines up on the right
+  {"phase":"countdown","fighters":[{"name":"新叶忍者","awaken":true,"team":"player"},{"name":"品粪师","awaken":false,"team":"enemy"},{"name":"矢量之王","awaken":false,"team":"enemy"},{"name":"末日浪人","awaken":false,"team":"enemy"}],"entry":{"left":[{"name":"新叶忍者","awaken":true}],"right":[{"name":"品粪师","awaken":false},{"name":"矢量之王","awaken":false},{"name":"末日浪人","awaken":false}]},"hud":true}
+  ok   hunt has one player and three hunters
+  ok   only the player is awakened
+  ok   the entry left side marks the player awakened
+  ok   all three hunters are on the right
+  ok   hunters stay base in the entry
+
+[3b] local versus and training dummy entries
+  {"phase":"countdown","left":[{"name":"新叶忍者","awaken":true,"tag":"P1 · 玩家"}],"right":[{"name":"品粪师","awaken":true,"tag":"P2 · 玩家"}],"none":true}
+  ok   local versus shows P1 on the left and P2 on the right
+  ok   local versus awakens both portraits when awakening is on
+  {"phase":"countdown","right":[{"name":"训练木桩","tag":"木桩","awaken":false}]}
+  ok   training entry puts the dummy on the right
+
+[4] awakened form appears in the editor preview
+  ok   editor preview changes to the awakened form for newleaf
+  ok   editor marks the preview as 觉醒形态 for newleaf
+  ok   editor preview changes to the awakened form for dung
+  ok   editor marks the preview as 觉醒形态 for dung
+  ok   editor preview changes to the awakened form for ronin
+  ok   editor marks the preview as 觉醒形态 for ronin
+  ok   editor preview changes to the awakened form for vector
+  ok   editor marks the preview as 觉醒形态 for vector
+  {"sealed":true,"badge":false,"note":"已封存 · 不会出现在对战角色选择里"}
+  ok   a sealed character keeps the base preview on the awaken tab
+  ok   the sealed note is still visible
+
+[5] battle setup cards use the awakened portrait
+  ok   the Hunt player card shows the 觉醒 tag
+  ok   turning awakening off removes the card tag
+  ok   the setup portrait changes with awakening
+
+[6] portraits can be painted for every character
+  [{"name":"岚","pixels":163315},{"name":"蚀","pixels":163315},{"name":"砾","pixels":163315},{"name":"鸢","pixels":163315},{"name":"新叶忍者","pixels":163315},{"name":"品粪师","pixels":163315},{"name":"末日浪人","pixels":163315},{"name":"矢量之王","pixels":163347}]
+  ok   every character paints a non-empty portrait
+  [{"name":"新叶忍者","differs":true,"label":"万刃"},{"name":"品粪师","differs":true,"label":"腐宴"},{"name":"末日浪人","differs":true,"label":"黄泉"},{"name":"矢量之王","differs":true,"label":"升维"}]
+  ok   all four open fighters have an awakened label
+  ok   all four open fighters paint a different awakened portrait
+
+[7] save values stayed untouched
+  ok   the project stays at v15
+  ok   every character stat / awakening value is identical
+  ok   relics and arenas are untouched
+  ok   放大镜 is still the same relic
+  ok   no save-schema bump was triggered
+
+[8] console
+  ok   no browser exceptions or console errors
+
+ALL V16 BROWSER CHECKS PASSED

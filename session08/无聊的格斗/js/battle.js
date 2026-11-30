@@ -1,0 +1,1797 @@
+/* ============================================================
+   BORING FIGHT — battlefield presentation, input, HUD, pause
+   ============================================================ */
+window.SF = window.SF || {};
+(function (SF) {
+  'use strict';
+  const D = SF.DATA;
+  const U = SF.Util;
+  const R = SF.Render;
+  const $ = U.$;
+  const FIXED = 1 / 60;
+  let S = null;
+
+  const MODE_LABEL = { duel: '决斗', survival: '围猎', local: '本地双人', training: '木桩测试' };
+
+  /* ============================================================
+     start / stop
+     ============================================================ */
+  function start(config, options) {
+    options = options || {};
+    stop({ silent: true });
+    if (!config || !config.project) { U.toast('对战配置缺失。', 'error'); return; }
+    if (!window.SF.Engine || !SF.Engine.Game) { U.toast('对战引擎尚未加载。', 'error'); return; }
+    U.closeModal(true);
+    const engine = new SF.Engine.Game(config);
+    const root = $('#gameRoot');
+    if (!root) return;
+    root.hidden = false;
+    document.body.classList.add('in-game');
+    const canvas = $('#gameCanvas');
+    const ctx = canvas.getContext('2d');
+    S = {
+      config, engine, options,
+      canvas, ctx,
+      dpr: 1, cssW: 0, cssH: 0,
+      raf: 0, lastTime: 0, acc: 0,
+      paused: false, ended: false, resultShown: false, resultTimer: 0,
+      keys: {},
+      buffers: {},
+      localPlayers: [],
+      controlCodeMap: {},
+      camera: 0, initializedCamera: false,
+      shake: 0, flash: 0, flashColor: '#ffffff',
+      particles: [], rings: [], slashes: [], texts: [], lines: [],
+      hud: {},
+      lastHud: 0, lastCount: null, fightAnnounced: false,
+      hitstop: 0,
+      fps: 60, frames: 0, fpsTime: 0,
+      resizeHandler: null, keydownHandler: null, keyupHandler: null, blurHandler: null,
+      resultSoundPlayed: false,
+      training: config.mode === 'training' ? { log: [], startAt: null, peak: 0 } : null,
+      networkHost: options.networkHost || null,
+      netTimer: 0, netQueue: []
+    };
+    bindControls();
+    setupHud();
+    setupCanvas();
+    bindUi();
+    S.raf = requestAnimationFrame(tick);
+    U.Audio.resume();
+  }
+
+  function stop(opts) {
+    opts = opts || {};
+    if (!S) {
+      $('#gameRoot').hidden = true;
+      document.body.classList.remove('in-game');
+      return;
+    }
+    cancelAnimationFrame(S.raf);
+    if (S.resizeHandler) window.removeEventListener('resize', S.resizeHandler);
+    if (S.keydownHandler) document.removeEventListener('keydown', S.keydownHandler);
+    if (S.keyupHandler) document.removeEventListener('keyup', S.keyupHandler);
+    if (S.blurHandler) window.removeEventListener('blur', S.blurHandler);
+    if (S.uiHandler) $('#gameUI').removeEventListener('click', S.uiHandler);
+    if (S.layerHandler) $('#gameModalLayer').removeEventListener('click', S.layerHandler);
+    if (S.networkHost && S.networkHost.onBattleClosed && !opts.silent) {
+      try { S.networkHost.onBattleClosed(); } catch (_) {}
+    }
+    S = null;
+    const root = $('#gameRoot');
+    if (root) root.hidden = true;
+    document.body.classList.remove('in-game');
+    const ui = $('#gameUI');
+    if (ui) ui.innerHTML = '';
+    const ml = $('#gameModalLayer');
+    if (ml) { ml.hidden = true; ml.innerHTML = ''; }
+    if (!opts.silent) {
+      if (SF.App) SF.App.go('battle');
+    }
+  }
+
+  function bindControls() {
+    const project = S.config.project;
+    const p1c = S.config.p1.controls || project.controls.p1;
+    const p2c = S.config.p2 && S.config.p2.controls ? S.config.p2.controls : project.controls.p2;
+    S.controlCodeMap = {};
+    S.buffers = {};
+    S.localPlayers = [];
+    const addPlayer = (fighterId, controls, human, remote) => {
+      if (!human || remote) return;
+      const map = controls || {};
+      S.localPlayers.push({ fighterId, map });
+      S.buffers[fighterId] = { jump: false, normal: false, skill1: false, skill2: false, ultimate: false, dashLeft: false, dashRight: false, down: false };
+      Object.keys(map).forEach((action) => {
+        const code = map[action];
+        if (!code) return;
+        if (!S.controlCodeMap[code]) S.controlCodeMap[code] = [];
+        S.controlCodeMap[code].push({ fighterId, action });
+      });
+    };
+    addPlayer('f_p1', p1c, true, false);
+    if (S.config.p2 && S.config.p2.human) addPlayer('f_p2', p2c, true, !!S.config.p2.remote);
+
+    S.keydownHandler = (e) => {
+      if (!S) return;
+      const inGame = !$('#gameRoot').hidden;
+      if (!inGame) return;
+      const mapped = S.controlCodeMap[e.code];
+      if (mapped) {
+        if (S.paused || S.resultShown) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        S.keys[e.code] = true;
+        mapped.forEach((m) => {
+          const b = S.buffers[m.fighterId];
+          if (b && Object.prototype.hasOwnProperty.call(b, m.action)) b[m.action] = true;
+        });
+        return;
+      }
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        e.preventDefault();
+        if (!e.repeat) {
+          if (S.resultShown) return;
+          togglePause();
+        }
+      } else if (e.code === 'KeyM' && !U.$$('.key-capture').length) {
+        toggleSound();
+      } else if (e.code === 'KeyF') {
+        toggleFps();
+      }
+    };
+    S.keyupHandler = (e) => {
+      if (!S) return;
+      if (S.controlCodeMap[e.code]) {
+        e.preventDefault();
+        S.keys[e.code] = false;
+      }
+    };
+    S.blurHandler = () => {
+      if (!S) return;
+      S.keys = {};
+      // An online host keeps the authoritative match running when focus changes.
+      if (!S.networkHost && !S.paused && !S.resultShown && S.engine.phase !== 'over') {
+        togglePause(true);
+      }
+    };
+    document.addEventListener('keydown', S.keydownHandler);
+    document.addEventListener('keyup', S.keyupHandler);
+    window.addEventListener('blur', S.blurHandler);
+  }
+
+  /* ============================================================
+     canvas
+     ============================================================ */
+  function setupCanvas() {
+    const canvas = S.canvas;
+    const fit = () => {
+      if (!S) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.max(320, Math.round(window.innerWidth));
+      const ch = Math.max(240, Math.round(window.innerHeight));
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      S.cssW = cw; S.cssH = ch; S.dpr = dpr;
+    };
+    S.resizeHandler = U.debounce(() => { fit(); }, 60);
+    window.addEventListener('resize', S.resizeHandler);
+    fit();
+  }
+
+  /* ============================================================
+     inputs
+     ============================================================ */
+  function fighterInputFor(entity, map) {
+    const inp = entity.input;
+    inp.left = !!S.keys[map.left];
+    inp.right = !!S.keys[map.right];
+    inp.up = !!S.keys[map.up];
+    inp.down = !!S.keys[map.down];
+    inp.normal = !!S.keys[map.normal];
+    inp.jump = !!S.keys[map.jump];
+    inp.skill1 = !!S.keys[map.skill1];
+    inp.skill2 = !!S.keys[map.skill2];
+    inp.ultimate = !!S.keys[map.ultimate];
+    inp.dashLeft = !!S.keys[map.dashLeft];
+    inp.dashRight = !!S.keys[map.dashRight];
+    const b = S.buffers[entity.id];
+    if (b) {
+      inp.pressed.jump = b.jump;
+      inp.pressed.normal = b.normal;
+      inp.pressed.skill1 = b.skill1;
+      inp.pressed.skill2 = b.skill2;
+      inp.pressed.ultimate = b.ultimate;
+      inp.pressed.dashLeft = b.dashLeft;
+      inp.pressed.dashRight = b.dashRight;
+      inp.pressed.down = b.down;
+      for (const k in b) b[k] = false;
+    }
+  }
+  function applyLocalInputs() {
+    if (!S) return;
+    S.localPlayers.forEach((entry) => {
+      const f = S.engine.getFighter(entry.fighterId);
+      if (f && !f.dead) fighterInputFor(f, entry.map);
+    });
+  }
+
+  /* ============================================================
+     HUD
+     ============================================================ */
+  function setupHud() {
+    const engine = S.engine;
+    const mode = S.config.mode;
+    const isSurvival = mode === 'survival';
+    const isLocal = mode === 'local';
+    const isTraining = mode === 'training';
+    const p1 = engine.p1;
+    const p2 = engine.p2;
+    const survivalEnemies = isSurvival ? engine.fighters.filter((f) => f !== p1) : [];
+    const humanP2 = !!(p2 && p2.human && !p2.remote);
+    const trayPlayers = [p1];
+    if (p2 && p2.human) trayPlayers.push(p2);
+
+    const playerCard = (f, side) => {
+      if (!f) return '';
+      return `<div class="hud-player ${side}" data-fcard="${f.id}">
+        <div class="hud-portrait" style="--fc:${f.char.color};--fa:${f.char.accent}"><canvas data-hud-portrait="${f.id}"></canvas></div>
+        <div class="hud-player-body">
+          <div class="hud-player-top">
+            <span class="hud-side-tag">${f.isPlayer1 ? 'P1' : f.dummy ? '木桩' : (isLocal ? 'P2' : '对手')}</span>
+            <span class="hud-player-name">${U.esc(f.char.name)}</span>
+            <span class="hud-player-title">${U.esc(f.char.title)}</span>
+            <span class="hud-relic-pips">${f.relics.map((r) => `<i style="--rc:${r.color}" title="${U.esc(r.name)}">${U.esc(r.glyph || '')}</i>`).join('')}</span>
+          </div>
+          <div class="hud-hp-track"><i class="hud-hp-fill"></i><i class="hud-shield-fill"></i></div>
+          <div class="hud-player-bottom">
+            <span class="hud-hp-text">${Math.ceil(f.hp)} / ${f.maxHp}</span>
+            <span class="hud-status-row"></span>
+          </div>
+        </div>
+      </div>`;
+    };
+
+    const enemyList = `<div class="hud-side-right"><div class="hud-enemies">
+      ${survivalEnemies.map((f) => `<div class="hud-enemy-row" data-fcard="${f.id}">
+        <span class="eh-avatar"><canvas data-hud-portrait="${f.id}"></canvas></span>
+        <span class="eh-copy"><b>${U.esc(f.char.name)} <em>${U.esc(f.displayName)}</em></b><span class="eh-bar"><i class="eh-fill" style="background:${f.char.color}"></i></span></span>
+        <span class="eh-hp">${Math.ceil(f.hp)}</span>
+      </div>`).join('')}
+    </div></div>`;
+
+    const tray = (f, side) => {
+      if (!f) return '';
+      const controls = f.isPlayer1 ? S.config.p1.controls || S.config.project.controls.p1 : (S.config.p2 && S.config.p2.controls) || S.config.project.controls.p2;
+      const slots = [
+        { slot: 'normal', key: controls.normal, name: f.char.normal.enabled ? (f.char.normal.name || '攻击') : '无普通攻击', glyph: f.char.normal.enabled ? (f.char.normal.style === 'projectile' ? '➤' : '⚔') : '—', disabled: !f.char.normal.enabled },
+        { slot: 'skill1', key: controls.skill1, name: f.char.skills.skill1.name, glyph: '1' },
+        { slot: 'skill2', key: controls.skill2, name: f.char.skills.skill2.name, glyph: '2' },
+        { slot: 'ultimate', key: controls.ultimate, name: f.char.skills.ultimate.name, glyph: '★' }
+      ];
+      return `<div class="hud-tray ${side}" data-tray="${f.id}">
+        <div class="hud-tray-head"><span class="tray-tag">${f.isPlayer1 ? 'P1' : (isLocal ? 'P2' : '对手')}</span><span class="tray-name">${U.esc(f.char.name)}</span><span class="tray-dash"><span class="dash-cell"><b>${U.keyLabel(controls.dashLeft)}</b><em class="dash-cd" data-dash-fighter="${f.id}" data-dash-side="left"></em></span><span class="dash-cell"><b>${U.keyLabel(controls.dashRight)}</b><em class="dash-cd" data-dash-fighter="${f.id}" data-dash-side="right"></em></span><span class="dash-cell"><b>${U.keyLabel(controls.down)}</b><em class="dash-cd" data-dash-fighter="${f.id}" data-dash-side="down"></em></span><span class="dash-label">瞬身</span></span></div>
+        <div class="hud-moves">
+          ${slots.map((s) => `<div class="hud-skill ${s.disabled ? 'is-disabled' : ''}" data-skill-owner="${f.id}" data-slot="${s.slot}">
+            <span class="hs-glyph">${s.glyph}</span>
+            <span class="hs-key">${U.keyLabel(s.key)}</span>
+            <span class="hs-name">${U.esc(s.name)}</span>
+            <span class="hs-cd" style="height:0%"></span>
+            <span class="hs-cd-text"></span>
+          </div>`).join('')}
+        </div>
+        ${f.char.mechanics && f.char.mechanics.vector ? `<div class="hud-vector-dim" data-vector-fighter="${f.id}" title="每 +1 维，普通攻击多发射一条矢量射线；每条射线分别结算伤害。">
+          <span>矢量维数</span><b>×${f.vectorDim || 1}</b><i>每 +1 维，普攻 +1 道射线</i>
+        </div>` : ''}
+      </div>`;
+    };
+
+    const html = `<div class="hud">
+      <div class="hud-top">
+        <div class="hud-panel-col hud-panel-left">
+          ${playerCard(p1, 'p1')}
+          ${tray(p1, 'p1')}
+        </div>
+        <div class="hud-center">
+          <span class="hud-mode-badge">${MODE_LABEL[mode] || '对战'}</span>
+          <div class="hud-timer" id="hudTimer">${isTraining ? '0:00' : U.formatTime(S.engine.timeLeft)}</div>
+          <div class="hud-sub" id="hudSub">${isTraining ? '它不会还手。' : isSurvival ? '剩余猎人 ' + survivalEnemies.filter((f) => !f.dead).length : '击倒你的对手'}</div>
+          <div class="hud-speed" id="hudSpeed">时间 100%</div>
+        </div>
+        <div class="hud-panel-col hud-panel-right">
+          ${isSurvival ? enemyList : (p2 ? playerCard(p2, 'p2') : '')}
+          ${isLocal && p2 ? tray(p2, 'p2') : ''}
+        </div>
+      </div>
+      <div class="hud-bottom">
+        <div class="hud-center-bottom ${isTraining ? 'training-mode' : ''}">
+          ${isTraining ? `<div class="training-panel" id="trainingPanel">
+            <div class="tp-head"><span>木桩测试</span><em id="tpTime">0.0s</em><button type="button" data-game-action="training-reset">重置</button></div>
+            <div class="tp-grid">
+              <div><span>当前 DPS</span><b id="tpDps">0.0</b></div>
+              <div><span>平均 DPS</span><b id="tpAvg">0.0</b></div>
+              <div><span>峰值 DPS</span><b id="tpPeak">0.0</b></div>
+              <div><span>总伤害</span><b id="tpTotal">0</b></div>
+              <div><span>命中</span><b id="tpHits">0</b></div>
+              <div><span>最大单次</span><b id="tpMax">0</b></div>
+            </div>
+            <div class="tp-breakdown" id="tpBreakdown">等待第一次命中。</div>
+          </div>` : ''}
+          <div class="hud-hint" data-hint ${isTraining ? 'hidden' : ''}></div>
+          <div class="hud-utils">
+            ${humanP2 || isLocal ? '' : ''}
+            <button type="button" class="hud-icon-btn" data-game-action="sound" title="开关声音">${U.icon('sound')}</button>
+            <button type="button" class="hud-icon-btn" data-game-action="fps" title="帧率">FPS</button>
+            <button type="button" class="hud-icon-btn" data-game-action="pause" title="暂停（Esc）">${U.icon('pause')}</button>
+            <button type="button" class="hud-icon-btn danger" data-game-action="quit" title="退出对战">${U.icon('close')}</button>
+          </div>
+        </div>
+      </div>
+      <div class="game-countdown" id="gameCountdown"><span>3</span><small>准备</small></div>
+      <div class="game-announce" id="gameAnnounce"></div>
+      <div class="game-fps" id="gameFps" hidden></div>
+      <div class="hud-vignette"></div>
+      <div class="hud-scanlines"></div>
+    </div>`;
+
+    $('#gameUI').innerHTML = html;
+    S.hud = {
+      timer: $('#hudTimer'),
+      sub: $('#hudSub'),
+      countdown: $('#gameCountdown'),
+      announce: $('#gameAnnounce'),
+      fps: $('#gameFps'),
+      speed: $('#hudSpeed'),
+      hint: $('[data-hint]'),
+      training: {
+        time: $('#tpTime'), dps: $('#tpDps'), avg: $('#tpAvg'), peak: $('#tpPeak'),
+        total: $('#tpTotal'), hits: $('#tpHits'), max: $('#tpMax'), breakdown: $('#tpBreakdown')
+      }
+    };
+    // player cards map
+    const chars = {};
+    S.engine.fighters.forEach((f) => { chars[f.id] = f.char; });
+    requestAnimationFrame(() => {
+      U.$$('[data-hud-portrait]', $('#gameUI')).forEach((canvas) => {
+        const id = canvas.getAttribute('data-hud-portrait');
+        const ch = chars[id];
+        if (ch) R.paintPortrait(canvas, ch, { label: false });
+      });
+    });
+    buildHints();
+    updateHud(true);
+  }
+
+  function buildHints() {
+    if (!S || !S.hud.hint) return;
+    const p1c = S.config.p1.controls || S.config.project.controls.p1;
+    const p2c = S.config.p2 && S.config.p2.controls ? S.config.p2.controls : S.config.project.controls.p2;
+    const group = (title, c) => `<span class="hint-group"><em>${title}</em><span><b>${U.keyLabel(c.left)}</b><b>${U.keyLabel(c.right)}</b> 移动</span><span><b>${U.keyLabel(c.jump)}</b> 跳跃</span><span><b>${U.keyLabel(c.normal)}</b> 攻击</span><span><b>${U.keyLabel(c.skill1)}</b><b>${U.keyLabel(c.skill2)}</b> 技能</span><span><b>${U.keyLabel(c.ultimate)}</b> 大招</span><span><b>${U.keyLabel(c.dashLeft)}</b>左闪 <b>${U.keyLabel(c.dashRight)}</b>右闪 <b>${U.keyLabel(c.down)}</b>下闪</span><span class="hint-faint"><b>Esc</b> 暂停</span></span>`;
+    S.hud.hint.innerHTML = group('P1', p1c) + (S.config.mode === 'local' ? group('P2', p2c) : '');
+  }
+
+  function updateHud(force) {
+    if (!S || !S.engine) return;
+    const now = performance.now();
+    if (!force && now - S.lastHud < 66) return;
+    S.lastHud = now;
+    const engine = S.engine;
+    if (S.hud.timer) {
+      if (S.training) {
+        if (!S.training.startAt && engine.phase === 'fighting') S.training.startAt = engine.time;
+        const elapsed = S.training.startAt ? Math.max(0, engine.time - S.training.startAt) : 0;
+        S.hud.timer.textContent = U.formatTime(elapsed);
+        S.hud.timer.classList.remove('low');
+      } else {
+        S.hud.timer.textContent = engine.phase === 'countdown' ? U.formatTime(engine.duration) : U.formatTime(engine.timeLeft);
+        S.hud.timer.classList.toggle('low', engine.phase === 'fighting' && engine.timeLeft <= 20);
+      }
+    }
+    if (S.hud.sub) {
+      if (S.training) {
+        S.hud.sub.textContent = engine.phase === 'countdown' ? '准备' : '它不会还手。';
+      } else if (S.config.mode === 'survival') {
+        const total = engine.fighters.length - 1;
+        const alive = engine.fighters.filter((f) => f !== engine.p1 && !f.dead).length;
+        const mobs = engine.minions.filter((m) => !m.dead).length;
+        S.hud.sub.textContent = alive ? `剩余猎人 ${alive} / ${total}${engine.minionLevel !== 'none' ? ' · 小兵 ' + mobs : ''}` : '围猎结束';
+      } else if (engine.phase === 'fighting') {
+        S.hud.sub.textContent = '对战中';
+      }
+    }
+    if (S.hud.speed) {
+      const ts = engine.timeScale || 1;
+      const cineOn = !!(engine.hasActiveCinematic && engine.hasActiveCinematic());
+      const pct = Math.round(ts * 100);
+      S.hud.speed.textContent = cineOn ? `慢镜头 · 时间 ${pct}%` : (engine.slowMode ? `慢速模式 · 时间 ${pct}%` : `时间 ${pct}%`);
+      S.hud.speed.classList.toggle('is-slowmo', cineOn);
+      S.hud.speed.classList.toggle('is-slow', !!engine.slowMode && !cineOn);
+    }
+    // fighter cards
+    engine.fighters.forEach((f) => {
+      const card = U.$$(`[data-fcard="${f.id}"]`, $('#gameUI'));
+      card.forEach((el) => {
+        el.classList.toggle('is-dead', f.dead);
+        const hpFill = el.querySelector('.hud-hp-fill');
+        const shFill = el.querySelector('.hud-shield-fill');
+        if (hpFill) hpFill.style.width = Math.max(0, f.hp / f.maxHp * 100) + '%';
+        if (shFill) shFill.style.width = Math.max(0, Math.min(1, f.shield / f.maxHp) * 100) + '%';
+        const hpText = el.querySelector('.hud-hp-text');
+        if (hpText) hpText.textContent = `${Math.max(0, Math.ceil(f.hp))} / ${f.maxHp}`;
+        const ehHp = el.querySelector('.eh-hp');
+        if (ehHp) ehHp.textContent = Math.max(0, Math.ceil(f.hp));
+        const ehFill = el.querySelector('.eh-fill');
+        if (ehFill) ehFill.style.width = Math.max(0, f.hp / f.maxHp * 100) + '%';
+        const status = el.querySelector('.hud-status-row');
+        if (status) status.innerHTML = statusHTML(f, engine.time);
+      });
+    });
+    // trays
+    U.$$('.hud-skill', $('#gameUI')).forEach((slotEl) => {
+      const owner = S.engine.getFighter(slotEl.getAttribute('data-skill-owner'));
+      if (!owner) return;
+      const slot = slotEl.getAttribute('data-slot');
+      let cd = owner.cooldowns[slot] || 0;
+      let base = slot === 'normal' ? Math.max(.25, 1 / Math.max(.2, owner.char.normal.attackSpeed || 1)) : Number(owner.char.skills[slot].cooldown) || 1;
+      // Match the effective cooldown the engine actually assigned, so a
+      // cooldown-reduction relic (or 便携式液氮 on the ultimate) starts its
+      // sweep at 100% instead of already part-filled.
+      base *= 1 - U.clamp(Number(owner.static && owner.static.cdrPct) || 0, 0, 75) / 100;
+      if (slot === 'ultimate') base *= 1 - U.clamp(Number(owner.static && owner.static.ultCdrPct) || 0, 0, 90) / 100;
+      const ratio = U.clamp(cd / Math.max(.2, base), 0, 1);
+      const cdEl = slotEl.querySelector('.hs-cd');
+      const cdText = slotEl.querySelector('.hs-cd-text');
+      if (cdEl) cdEl.style.height = ratio > 0 ? Math.max(6, ratio * 100) + '%' : '0%';
+      if (cdText) cdText.textContent = cd > 0.06 ? cd.toFixed(cd >= 3 ? 0 : 1) : '';
+      slotEl.classList.toggle('is-cooling', cd > .06);
+      slotEl.classList.toggle('is-ready', cd <= .06 && !slotEl.classList.contains('is-disabled'));
+    });
+    U.$$('[data-dash-fighter]', $('#gameUI')).forEach((el) => {
+      const f = S.engine.getFighter(el.getAttribute('data-dash-fighter'));
+      if (!f) return;
+      const side = el.getAttribute('data-dash-side') || 'left';
+      const cds = f.dashCds || { left: f.cooldowns.dash || 0, right: f.cooldowns.dash || 0, down: f.cooldowns.dash || 0 };
+      const cd = Number(cds[side]) || 0;
+      el.textContent = cd > .06 ? cd.toFixed(cd >= 3 ? 0 : 1) : '就绪';
+      el.classList.toggle('ready', cd <= .06);
+    });
+    // 矢量之王: the passive counter sits directly under the cooldown bar and
+    // follows the live dimension, including the +1 from 袖珍脉冲 at spawn.
+    U.$$('[data-vector-fighter]', $('#gameUI')).forEach((el) => {
+      const f = S.engine.getFighter(el.getAttribute('data-vector-fighter'));
+      if (!f) return;
+      const dim = Math.max(1, Number(f.vectorDim) || 1);
+      const value = el.querySelector('b');
+      if (value) value.textContent = '×' + dim;
+      el.classList.toggle('is-ult', !!(f.vectorUltUntil > engine.time));
+    });
+    if (S.hud.fps && !S.hud.fps.hidden) {
+      const ents = S.engine.fighters.length + S.engine.minions.filter((m) => !m.dead).length;
+      S.hud.fps.textContent = `${Math.round(S.fps)} FPS · ${ents} 角色/小兵 · ${S.engine.projectiles.length} 投射物`;
+    }
+    if (S.training) updateTrainingPanel();
+  }
+
+  function updateTrainingPanel() {
+    if (!S || !S.training || !S.hud.training || !S.hud.training.total) return;
+    const engine = S.engine;
+    const f = engine.p1;
+    if (!f) return;
+    if (!S.training.startAt && engine.phase === 'fighting') S.training.startAt = engine.time;
+    const elapsed = S.training.startAt ? Math.max(0, engine.time - S.training.startAt) : 0;
+    const now = engine.time;
+    const recent = S.training.log.filter((e) => now - e.at <= 5);
+    S.training.log = recent;
+    const recentTotal = recent.reduce((sum, e) => sum + e.amount, 0);
+    const window = Math.min(5, Math.max(.6, elapsed));
+    const current = recentTotal / window;
+    const total = f.stats.damageDealt || 0;
+    const average = total / Math.max(.6, elapsed);
+    S.training.peak = Math.max(S.training.peak || 0, current);
+    const h = S.hud.training;
+    h.time.textContent = elapsed.toFixed(1) + 's';
+    h.dps.textContent = current.toFixed(1);
+    h.avg.textContent = average.toFixed(1);
+    h.peak.textContent = S.training.peak.toFixed(1);
+    h.total.textContent = Math.round(total).toLocaleString();
+    h.hits.textContent = String(f.stats.hits || 0);
+    h.max.textContent = Math.round(f.stats.maxHit || 0).toLocaleString();
+    const names = { normal: '普通攻击', skill1: '技能 1', skill2: '技能 2', ultimate: '大招', other: '其他' };
+    const entries = Object.entries(f.stats.damageBySlot || {}).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+    h.breakdown.textContent = entries.length
+      ? entries.map(([slot, value]) => `${names[slot] || slot} ${Math.round(value / Math.max(1, total) * 100)}%`).join('  /  ')
+      : '等待第一次命中。';
+  }
+
+  function resetTraining() {
+    if (!S || !S.training) return;
+    const p1 = S.engine.p1;
+    if (p1) {
+      p1.stats = { damageDealt: 0, damageTaken: 0, healing: 0, kills: 0, casts: 0, shieldGiven: 0, hits: 0, maxHit: 0, damageBySlot: {} };
+      p1.hp = p1.maxHp;
+      p1.shield = 0;
+      Object.keys(p1.cooldowns || {}).forEach((k) => { p1.cooldowns[k] = 0; });
+      p1.x = p1.startX;
+      p1.y = p1.startY;
+      p1.vx = 0; p1.vy = 0;
+      p1.invulnUntil = 0;
+      p1.hurtInvulnUntil = 0;
+      // Clear the long-running buff visuals too, so a reset does not leave a
+      // 御剑加速 / 潜能爆发 aura hanging on the training dummy screen.
+      p1.newleafBoostUntil = 0;
+      p1.ultUntil = 0;
+      p1.speedUntil = 0;
+      p1.hasteUntil = 0;
+      // 矢量之王的维数在训练重置时回到开局值（袖珍脉冲仍然 +1）。
+      p1.vectorDim = 1 + (Array.isArray(p1.relicData) && p1.relicData.some((r) => r && (r.id === 'relic_pocketpulse' || r.special === 'pocketPulse')) ? 1 : 0);
+      p1.vectorUltUntil = 0;
+      p1.vectorSurgeUntil = 0;
+    }
+    if (S.engine.p2) {
+      S.engine.p2.hp = S.engine.p2.maxHp;
+      S.engine.p2.shield = 0;
+    }
+    S.training = { log: [], startAt: S.engine.phase === 'fighting' ? S.engine.time : null, peak: 0 };
+    S.engine.cinematicTriggers = [];
+    S.engine.timeScale = S.engine.baseTimeScale;
+    updateHud(true);
+  }
+
+  function statusHTML(f, time) {
+    if (f.dead) return '<span class="st-chip dead">倒地</span>';
+    const parts = [];
+    if (f.invulnUntil > time) parts.push(['invuln', '无敌']);
+    if (f.shield > 0) {
+      const shieldDr = Number(f.static && f.static.shieldDr) || 0;
+      parts.push(['shield', '护盾 ' + Math.round(f.shield) + (shieldDr > 0 ? ' · 免伤 ' + Math.round(shieldDr) + '%' : '')]);
+    }
+    if (f.charId === 'char_dung' && f.ultUntil > time) parts.push(['ult', '潜能爆发']);
+    if (f.char && f.char.mechanics && f.char.mechanics.vector && f.vectorUltUntil > time) parts.push(['ult', '矢量升维']);
+    if (f.hasteUntil > time) parts.push(['haste', '攻击↑']);
+    if (f.speedUntil > time) parts.push(['speedBoost', f.char && f.char.mechanics && f.char.mechanics.vector ? '矢量加速' : '速度↑']);
+    if (f.newleafBoostUntil > time) parts.push(['speedBoost', '御剑加速']);
+    if (f.roninUlt && f.roninUlt.until > time) parts.push(['dr', `送葬 · 免伤 ${D.RONIN_ULT_DR}%`]);
+    if (f.roninFlurry) parts.push(['haste', '五连无明']);
+    if (f.slowUntil > time) parts.push(['slow', '减速']);
+    if (f.slowAtkUntil > time) parts.push(['slowAtk', '攻击↓']);
+    if (f.dotUntil > time) parts.push(['dot', '持续伤害 ×' + ((f.dotStacks && f.dotStacks.length) || 1)]);
+    if (f.dotVulnUntil > time) parts.push(['dotAmp', '持续伤害 +' + Math.round(f.dotVulnPct || 0) + '%']);
+    if (f.stunUntil > time) parts.push(['stun', '眩晕']);
+    const rawDr = Math.max(Number(f.static && f.static.dr) || 0, f.drUntil > time ? Number(f.drTimedAmount) || 0 : 0);
+    if (rawDr > 0) parts.push(['dr', '减伤 ' + Math.round(D.drPercent(rawDr)) + '%']);
+    return parts.slice(0, 4).map(([cls, label]) => `<span class="st-chip ${cls}">${label}</span>`).join('');
+  }
+
+  /* ============================================================
+     game loop
+     ============================================================ */
+  function tick(t) {
+    if (!S) return;
+    S.raf = requestAnimationFrame(tick);
+    if (!S.lastTime) S.lastTime = t;
+    let dt = Math.min(.08, (t - S.lastTime) / 1000);
+    S.lastTime = t;
+    if (dt < 0) dt = 0;
+    S.frames++;
+    S.fpsTime += dt;
+    if (S.fpsTime >= .5) { S.fps = S.frames / S.fpsTime; S.frames = 0; S.fpsTime = 0; }
+    const engine = S.engine;
+
+    if (!S.paused) {
+      if (engine.phase === 'countdown') {
+        const count = Math.max(1, Math.ceil(engine.countdown - .35));
+        showCountdown(count);
+      } else if (engine.phase === 'fighting') {
+        hideCountdown();
+        if (!S.fightAnnounced) {
+          S.fightAnnounced = true;
+          announce('开打', S.config.arenaId ? '' : '', '#d8ff5f');
+          U.Audio.play('go');
+        }
+      }
+      if (S.hitstop > 0) {
+        S.hitstop = Math.max(0, S.hitstop - dt);
+      } else if (!S.resultShown) {
+        S.acc += dt;
+        let steps = 0;
+        while (S.acc >= FIXED && steps < 8) {
+          applyLocalInputs();
+          engine.update(FIXED);
+          S.acc -= FIXED;
+          steps++;
+          if (engine.phase === 'over') break;
+        }
+        if (steps === 0) {
+          // still send network/input state? no-op
+        }
+      }
+      const events = engine.consumeEvents();
+      if (events.length) handleEvents(events);
+      if (S.networkHost) queueNetwork(events, dt);
+      updateFx(dt * (engine.timeScale || 1));
+      updateCamera(dt);
+      S.shake = Math.max(0, S.shake - dt * 24);
+      if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.4);
+      if (engine.phase === 'over' && !S.ended) endGame();
+      if (S.ended && !S.resultShown) {
+        S.resultTimer += dt;
+        if (S.resultTimer > .75) showResult();
+      }
+    } else {
+      updateFx(dt * .15);
+      if (S.networkHost) queueNetwork([], dt);
+    }
+    draw();
+    updateHud(false);
+  }
+
+  function queueNetwork(events, dt) {
+    if (!S || !S.networkHost) return;
+    if (events && events.length) {
+      S.netQueue.push(...events.filter((e) => e.type !== 'gameOver').slice(0, 80));
+      if (S.netQueue.length > 140) S.netQueue = S.netQueue.slice(-140);
+    }
+    S.netTimer += dt;
+    if (S.netTimer < .05) return;
+    S.netTimer = 0;
+    try {
+      S.networkHost.send({
+        type: 'state',
+        snapshot: S.engine.snapshot({ mode: S.config.mode }),
+        events: S.netQueue
+      });
+      S.netQueue = [];
+    } catch (err) {
+      console.warn('network send failed', err);
+    }
+  }
+
+  function showCountdown(n) {
+    if (!S.hud.countdown) return;
+    if (!S.lastCount || S.lastCount !== n) {
+      if (S.lastCount !== null) U.Audio.play('count');
+      S.hud.countdown.classList.remove('pop');
+      void S.hud.countdown.offsetWidth;
+      S.hud.countdown.classList.add('pop');
+      S.hud.countdown.querySelector('span').textContent = n;
+      S.hud.countdown.querySelector('small').textContent = n === 1 ? '最后一秒' : '准备';
+      S.lastCount = n;
+    }
+    S.hud.countdown.hidden = false;
+  }
+  function hideCountdown() {
+    if (S && S.hud.countdown) S.hud.countdown.hidden = true;
+  }
+
+  function announce(title, sub, color) {
+    if (!S || !S.hud.announce) return;
+    S.hud.announce.style.setProperty('--announce-color', color || 'var(--lime)');
+    S.hud.announce.innerHTML = `<div class="announce-inner"><span>${U.esc(title)}</span>${sub ? `<small>${U.esc(sub)}</small>` : ''}</div>`;
+    S.hud.announce.classList.remove('play');
+    void S.hud.announce.offsetWidth;
+    S.hud.announce.classList.add('play');
+    clearTimeout(S.announceTimer);
+    S.announceTimer = setTimeout(() => {
+      if (S && S.hud.announce) S.hud.announce.classList.remove('play');
+      if (S) S.announceTimer = null;
+    }, 1400);
+  }
+
+  /* ============================================================
+     events -> VFX
+     ============================================================ */
+  function addParticle(p) {
+    if (!S || S.particles.length > 480) return;
+    p.life = p.life || .5;
+    p.maxLife = p.life;
+    p.size = p.size || 2;
+    p.vx = p.vx || 0;
+    p.vy = p.vy || 0;
+    p.gravity = p.gravity || 0;
+    p.drag = p.drag == null ? .985 : p.drag;
+    p.color = p.color || '#fff';
+    p.kind = p.kind || 'spark';
+    S.particles.push(p);
+  }
+  function addRing(x, y, maxR, color, width, life) {
+    if (!S) return;
+    S.rings.push({ x, y, r: Math.min(12, maxR * .2), maxR, color, width: width || 2, life: life || .4, maxLife: life || .4 });
+  }
+  function addText(x, y, text, color, size, weight) {
+    if (!S) return;
+    S.texts.push({ x, y, vy: -48, text: String(text), color: color || '#fff', size: size || 16, weight: weight || 700, life: .9, maxLife: .9, drift: U.rand(-10, 10) });
+  }
+  function addSlash(x, y, facing, range, color, shape, height, angle) {
+    if (!S) return;
+    S.slashes.push({ x, y, facing, range, color, shape: shape || 'arc', life: .24, maxLife: .24, height: height || 40, angle });
+  }
+  function sparkBurst(x, y, count, color, speed, gravity, kind) {
+    for (let i = 0; i < count; i++) {
+      const a = U.rand(0, Math.PI * 2);
+      const sp = U.rand(speed * .25, speed);
+      addParticle({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, size: U.rand(1.2, kind === 'shard' ? 4.5 : 3), color, life: U.rand(.24, .62), gravity: gravity == null ? 280 : gravity, kind: kind || 'spark' });
+    }
+  }
+  function dust(x, y, count, color, up) {
+    for (let i = 0; i < count; i++) {
+      addParticle({ x: x + U.rand(-14, 14), y: y - U.rand(0, 6), vx: U.rand(-55, 55), vy: -U.rand(10, up || 65), size: U.rand(2, 6), color: color || '#aab6aa', life: U.rand(.3, .7), gravity: -18, kind: 'smoke' });
+    }
+  }
+
+  function handleEvents(events) {
+    const time = S.engine.time;
+    events.forEach((e) => {
+      switch (e.type) {
+        case 'fight':
+          S.fightAnnounced = true;
+          announce('开打', '', '#d8ff5f');
+          U.Audio.play('go');
+          break;
+        case 'cast':
+          addRing(e.x, e.y, e.ultimate ? 130 : 78, e.color, e.ultimate ? 3.5 : 1.5, e.ultimate ? .65 : .38);
+          sparkBurst(e.x, e.y, e.ultimate ? 28 : 10, e.color, e.ultimate ? 260 : 150, 220, 'spark');
+          if (e.ultimate) {
+            S.flash = .2; S.flashColor = e.color;
+            S.shake = Math.max(S.shake, 5);
+            announce(e.label + ' · ' + e.name, '最终形态已释放', e.color);
+            U.Audio.play('ult');
+          } else {
+            U.Audio.play('skill');
+          }
+          break;
+        case 'cinematic': {
+          const cf = S.engine.getFighter(e.fighterId);
+          const accent = cf ? cf.char.accent : e.color;
+          const big = e.kind === 'skill' || e.kind === 'passive';
+          addRing(e.x, e.y, big ? 128 : 92, e.color, 2.4, .58);
+          addRing(e.x, e.y, big ? 168 : 122, accent, 1.1, .72);
+          sparkBurst(e.x, e.y, big ? 24 : 14, e.color, big ? 250 : 180, 60, 'spark');
+          if (e.kind === 'blink') {
+            const dir = cf ? cf.facing : 1;
+            addSlash(e.x, e.y, dir, 150, e.color, 'dash', 26);
+            for (let i = 0; i < 8; i++) {
+              addParticle({
+                x: e.x - dir * U.rand(10, 90), y: e.y + U.rand(-38, 38),
+                vx: -dir * U.rand(150, 420), vy: U.rand(-18, 18),
+                size: U.rand(1, 2.6), color: accent, life: U.rand(.22, .46), gravity: 0
+              });
+            }
+          } else if (e.kind === 'passive') {
+            for (let i = 0; i < 10; i++) {
+              const a = i / 10 * Math.PI * 2;
+              addParticle({
+                x: e.x + Math.cos(a) * 24, y: e.y + Math.sin(a) * 20,
+                vx: Math.cos(a) * U.rand(50, 140), vy: Math.sin(a) * U.rand(50, 140) - 40,
+                size: U.rand(1.2, 3), color: accent, life: U.rand(.3, .6), gravity: -50, kind: 'star'
+              });
+            }
+          }
+          S.flash = Math.max(S.flash, .06);
+          S.flashColor = e.color;
+          U.Audio.play('slowmo');
+          break;
+        }
+        case 'swing':
+          addSlash(e.x, e.y, e.facing, e.range, e.color, e.ronin ? 'ronin' : 'normal', e.height || 28);
+          if (e.ronin) {
+            S.shake = Math.max(S.shake, 3.2);
+            sparkBurst(e.x + e.facing * e.range * .55, e.y, 10, e.color, 220, 80, 'spark');
+          }
+          U.Audio.play('attack');
+          break;
+        case 'slash':
+          addSlash(e.x, e.y, e.facing, e.range, e.color, 'arc', e.height || 44);
+          S.shake = Math.max(S.shake, 2.4);
+          U.Audio.play('attack');
+          break;
+        case 'dashSlash':
+          addSlash(e.x, e.y, e.facing, Math.abs(e.x2 - e.x) + 20, e.color, 'dash', 36);
+          for (let i = 0; i < 12 + Math.round((e.amp || 0) * .16); i++) addParticle({ x: U.rand(Math.min(e.x, e.x2), Math.max(e.x, e.x2)), y: e.y + U.rand(-22, 22), vx: U.rand(-80, 80), vy: U.rand(-70, 30), size: U.rand(1, 3.5) * (e.visualBoost || 1), color: e.color, life: U.rand(.2, .5), gravity: 60 });
+          break;
+        case 'roninBlinkSlash': {
+          // The Ronin may now step in from any bearing, so the trail and the
+          // slash are drawn along the actual (possibly diagonal) line.
+          const y1 = e.y1 != null ? e.y1 : e.y;
+          const y2 = e.y2 != null ? e.y2 : y1;
+          const len = Math.hypot(e.x2 - e.x1, y2 - y1);
+          const ang = Math.atan2(y2 - y1, e.x2 - e.x1);
+          S.lines.push({
+            x1: e.x1, y1, x2: e.x2, y2,
+            color: e.color || '#ff6b3d', width: 2.6, life: .22, maxLife: .22
+          });
+          addSlash(e.x1, y1, 1, len + 28, e.color, 'dash', 46, ang);
+          sparkBurst(e.x1, y1, 6, e.color, 150, 40, 'spark');
+          sparkBurst(e.x2, y2, 9, e.color, 210, 40, 'spark');
+          addRing(e.targetX, e.targetY != null ? e.targetY : y1, 26, e.color, 1.4, .18);
+          S.shake = Math.max(S.shake, 2.2);
+          U.Audio.play('dash');
+          break;
+        }
+        case 'roninFlurryStart':
+          addText(e.x, e.y - 42, '五连', e.color, 15, 700);
+          addRing(e.x, e.y + 6, 52, e.color, 1.6, .35);
+          break;
+        case 'roninUltStart':
+          S.flash = .16;
+          S.flashColor = e.color;
+          announce('七十五次送葬', '锁定剩余生命最低的敌人 · 15 秒', e.color);
+          addRing(e.x, e.y, 140, e.color, 3, .8);
+          sparkBurst(e.x, e.y, 26, e.color, 300, 160, 'spark');
+          break;
+        case 'roninUltEnd':
+          addRing(e.x, e.y, 90, e.color, 2, .5);
+          break;
+        case 'vectorVolley':
+          sparkBurst(e.x + e.facing * 20, e.y, Math.min(8, 3 + e.count), e.color, 100, 0);
+          break;
+        case 'vectorDimUp':
+          // The dimension is a permanent, match-long stat: make the increase
+          // read as a rank-up, not as another damage number.
+          addRing(e.x, e.y, 118, e.color, 3, .7);
+          addRing(e.x, e.y, 62, '#f4fffc', 1.4, .5);
+          addText(e.x, e.y - 48, '矢量维数 ×' + e.dim, e.color, 18, 700);
+          sparkBurst(e.x, e.y, 20, e.color, 260, -40, 'star');
+          S.flash = Math.max(S.flash, .1);
+          S.flashColor = e.color;
+          S.shake = Math.max(S.shake, 4);
+          break;
+        case 'vectorPulseStart':
+          S.lines.push({
+            x1: e.x, y1: e.y, x2: e.x + (e.dir || 1) * (e.length || 1200), y2: e.y,
+            color: e.color, width: Math.max(4, (e.width || 54) * .32), life: .2, maxLife: .2
+          });
+          addRing(e.x, e.y, (e.width || 54) * 1.3, e.color, 2.4, .38);
+          sparkBurst(e.x + (e.dir || 1) * 30, e.y, 12, e.color, 220, 0, 'spark');
+          S.flash = Math.max(S.flash, .06);
+          S.flashColor = e.color;
+          break;
+        case 'vectorPulseHit':
+          sparkBurst(e.x, e.y, 3, e.color, 90, 60, 'spark');
+          break;
+        case 'vectorRayTurn':
+          addRing(e.x, e.y, 17, e.color, 1.2, .18);
+          for (let i = 0; i < 3; i++) addParticle({ x: e.x, y: e.y, vx: U.rand(-50, 50), vy: U.rand(-50, 50), size: U.rand(1, 2), color: e.color, life: U.rand(.12, .25), gravity: 0 });
+          break;
+        case 'vectorSurge':
+          addRing(e.x, e.y, 78, e.color, 2, .45);
+          addText(e.x, e.y - 36, '矢量加护', e.color, 13, 700);
+          for (let i = 0; i < 10; i++) {
+            const a = i / 10 * Math.PI * 2;
+            addParticle({
+              x: e.x + Math.cos(a) * 26, y: e.y + Math.sin(a) * 22,
+              vx: Math.cos(a) * U.rand(80, 210), vy: Math.sin(a) * U.rand(50, 140) - 30,
+              size: U.rand(1.2, 2.8), color: i % 2 ? e.color : '#f4fffc',
+              life: U.rand(.25, .55), gravity: -20, kind: 'star'
+            });
+          }
+          break;
+        case 'burst':
+          addRing(e.x, e.y, e.radius, e.color, 3.5, .48);
+          sparkBurst(e.x, e.y, 26, e.color, 340, 250);
+          S.shake = Math.max(S.shake, 4);
+          break;
+        case 'zone':
+          addRing(e.x, e.y - 10, e.radius * .7, e.color, 2, .65);
+          break;
+        case 'buffBurst':
+          addRing(e.x, e.y, 95, '#9ff7e2', 2, .45);
+          sparkBurst(e.x, e.y, 12, '#9ff7e2', 130, -30, 'spark');
+          break;
+        case 'healBurst':
+          addRing(e.x, e.y, 105, '#8cf7a5', 2, .5);
+          sparkBurst(e.x, e.y, 12, '#8cf7a5', 110, -60, 'cross');
+          break;
+        case 'normalShot':
+          sparkBurst(e.x + e.facing * 18, e.y - 22, 3, e.color, 90, 0);
+          U.Audio.play('attack');
+          break;
+        case 'impact':
+          sparkBurst(e.x, e.y, e.terrain ? 7 : 5, e.terrain ? (e.mat || '#c6b18f') : e.color, 120, 260, e.terrain ? 'shard' : 'spark');
+          break;
+        case 'orbitHit':
+          sparkBurst(e.x, e.y, 5, e.color, 120, 120, 'spark');
+          addRing(e.x, e.y, 18, e.color, 1.2, .18);
+          U.Audio.play('attack');
+          break;
+        case 'hit':
+          if (S.training && e.sourceId === S.engine.p1.id && e.targetId === S.engine.p2.id && e.amount > 0) {
+            S.training.log.push({ at: e.at, amount: e.amount, slot: e.slot || 'other' });
+          }
+          handleHitEvent(e);
+          break;
+        case 'heal':
+          addText(e.x, e.y, '+' + e.amount, '#8cf7a5', 17);
+          sparkBurst(e.x, e.y + 10, 6, '#8cf7a5', 90, -70, 'cross');
+          U.Audio.play('heal');
+          break;
+        case 'shield':
+          addText(e.x, e.y - 12, '+' + e.amount, '#7ee3f2', 16, 600);
+          addRing(e.x, e.y, 55, '#6ed7ff', 1.5, .3);
+          U.Audio.play('shield');
+          break;
+        case 'status':
+          handleStatusEvent(e);
+          break;
+        case 'immune':
+          addText(e.x, e.y, '免疫', '#aef6eb', 13, 600);
+          addRing(e.x, e.y, 38, '#aef6eb', 1, .22);
+          break;
+        case 'selfDamage':
+          addText(e.x, e.y - 5, '-' + e.amount, '#ff677d', 12, 600);
+          break;
+        case 'jump':
+          dust(e.x, e.y, 5, '#a8c4b0', 40);
+          U.Audio.play('jump');
+          break;
+        case 'doubleJump':
+          addRing(e.x, e.y, 28, e.color, 1.2, .25);
+          dust(e.x, e.y, 6, '#b6e5cc', 55);
+          U.Audio.play('doubleJump');
+          break;
+        case 'drop':
+          dust(e.x, e.y, 4, '#9ec7dd', 25);
+          break;
+        case 'dash':
+          addRing(e.x, e.y - 12, 30, e.color, 1.2, .25);
+          for (let i = 0; i < 7; i++) addParticle({ x: e.x + U.rand(-30, 30), y: e.y - U.rand(8, 48), vx: -e.dir * U.rand(30, 130), vy: U.rand(-30, 30), size: U.rand(1.2, 3), color: e.color, life: U.rand(.15, .4), gravity: 20 });
+          U.Audio.play('dash');
+          break;
+        case 'bounce':
+          addRing(e.x, e.y, 38, e.color, 2, .3);
+          dust(e.x, e.y, 8, e.color, 90);
+          U.Audio.play('jump');
+          break;
+        case 'contact':
+          addText(e.x, e.y - 28, '腐蚀', e.color, 13, 700);
+          sparkBurst(e.x, e.y, 5, e.color, 70, 30);
+          break;
+        case 'hazard':
+          sparkBurst(e.x, e.y - 16, 5, e.color || '#ff6d5a', 100, 150, 'shard');
+          U.Audio.play('hurt');
+          break;
+        case 'pull':
+          for (let i = 0; i < 6; i++) addParticle({ x: e.x + U.rand(-20, 20), y: e.y + U.rand(-15, 15), vx: U.rand(-40, 40), vy: U.rand(-30, 10), size: U.rand(1, 2.5), color: '#a9d4ff', life: U.rand(.2, .5), gravity: 0 });
+          break;
+        case 'thorns':
+          addText(e.x, e.y, '反伤', '#ffb3b3', 12, 600);
+          break;
+        case 'ampBurst':
+          addRing(e.x, e.y, 62, '#ffb35c', 2, .3);
+          addParticle({ x: e.x, y: e.y, vx: 0, vy: -2, size: 22, color: '#ffb35c', life: .18, kind: 'star' });
+          break;
+        case 'meteor':
+          addRing(e.x, e.y, 26, e.color || '#ffb35c', 1.6, .22);
+          addParticle({ x: e.x, y: e.y, vx: 0, vy: -30, size: 14, color: e.color || '#ffb35c', life: .22, kind: 'star' });
+          U.Audio.play('skill');
+          break;
+        case 'projBreak':
+          addText(e.x, e.y - 10, '击落', '#ffd7a1', 12, 700);
+          addRing(e.x, e.y, 30, e.color || '#ffd7a1', 1.4, .25);
+          sparkBurst(e.x, e.y, 7, e.color || '#ffd7a1', 150, 120, 'spark');
+          U.Audio.play('hit');
+          break;
+        case 'terrainBreak':
+          if (e.changes) {
+            e.changes.forEach((c) => {
+              dust((c.x + .5) * D.TILE, (c.y + .5) * D.TILE, 3, c.color || '#bcae9f', 90);
+              addParticle({ x: (c.x + .5) * D.TILE, y: (c.y + .5) * D.TILE, vx: U.rand(-90, 90), vy: U.rand(-140, -20), size: U.rand(2, 5), color: c.color || '#bcae9f', life: U.rand(.4, .8), gravity: 600, kind: 'shard' });
+            });
+          }
+          addRing(e.x, e.y, (e.radius || 48) * .9, '#d6a77a', 2.5, .5);
+          S.shake = Math.max(S.shake, 6);
+          U.Audio.play('terrain');
+          break;
+        case 'terrainCreate':
+          addRing(e.x, e.y - 8, 56, '#9cf0c5', 2, .45);
+          e.cells && e.cells.forEach((c) => sparkBurst((c.x + .5) * D.TILE, (c.y + .3) * D.TILE, 3, '#9cf0c5', 80, -50, 'spark'));
+          U.Audio.play('shield');
+          break;
+        case 'terrainExpire':
+          dust(e.x, e.y, 4, '#9cf0c5', 40);
+          break;
+        case 'minionSpawn':
+          dust(e.x, e.y, 7, e.color, 80);
+          addRing(e.x, e.y - 8, 30, e.color, 1.2, .3);
+          break;
+        case 'minionDeath':
+          sparkBurst(e.x, e.y, 12, e.color, 140, 300, 'shard');
+          U.Audio.play('hit');
+          break;
+        case 'minionAttack':
+          addSlash(e.x, e.y, S.engine.p1 && S.engine.p1.x > e.x ? 1 : -1, 24, e.color, 'normal', 16);
+          break;
+        case 'voidFall':
+          addText(e.x, S.engine.arenaH - 80, '-' + e.amount, '#8fa2ff', 20);
+          addRing(e.x, S.engine.arenaH - 40, 90, '#8fa2ff', 2, .6);
+          U.Audio.play('hurt');
+          break;
+        case 'respawn':
+          addRing(e.x, e.y, 70, e.color, 2, .5);
+          sparkBurst(e.x, e.y, 16, e.color, 170, -50);
+          break;
+        case 'death':
+          sparkBurst(e.x, e.y, 28, e.color, 260, 380, 'shard');
+          addRing(e.x, e.y, 110, e.color, 3, .8);
+          S.shake = Math.max(S.shake, 10);
+          S.flash = .12; S.flashColor = e.color;
+          U.Audio.play('ko');
+          break;
+        case 'gameOver':
+          // handled by state change; reserve sound at endGame
+          break;
+        default: break;
+      }
+    });
+  }
+
+  function handleHitEvent(e) {
+    const color = e.color || '#ffb37a';
+    const isP1Hit = S.engine.p1 && e.targetId === S.engine.p1.id;
+    if (e.shieldHit > 0 && e.hpLost <= 0) {
+      addText(e.x, e.y, '护盾 -' + e.amount, '#7ee3f2', 14, 600);
+      sparkBurst(e.x, e.y, 5, '#7ee3f2', 120, 120, 'shard');
+    } else {
+      addText(e.x, e.y, '-' + e.amount, e.heavy ? '#ffdf9d' : '#f3eee2', e.heavy ? 22 : 17, 700);
+      sparkBurst(e.x, e.y - 4, e.heavy ? 15 : 8, color, e.heavy ? 260 : 160, 260, 'spark');
+      addRing(e.x, e.y, e.heavy ? 48 : 30, color, e.heavy ? 2.4 : 1.4, .28);
+    }
+    S.shake = Math.max(S.shake, e.heavy ? 6 : 3);
+    if (e.heavy) S.hitstop = Math.max(S.hitstop, .035);
+    U.Audio.play(e.heavy ? 'heavy' : 'hit');
+  }
+
+  function handleStatusEvent(e) {
+    if (e.quiet) {
+      if (e.status === 'invuln') addRing(e.x, e.y + 18, 32, e.color, 1, .22);
+      return;
+    }
+    const map = {
+      invuln: ['无敌', '#9ff7e2'], stun: ['眩晕', '#ffd166'], slow: ['减速', '#87cfff'],
+      slowAtk: ['攻击↓', '#9aa0c6'], haste: ['攻击↑', '#ffe46b'], dot: ['持续伤害', '#ff8a5b'],
+      dotAmp: ['持续伤害↑', '#b7ff4a'],
+      cdr: ['冷却↓', '#f4d06f'], refresh: ['刷新', '#e2a8ff'], dr: ['减伤', '#c5d1de'],
+      speedBoost: ['移速↑', '#7fe6d2'], newleafBoost: ['御剑加速', '#d8ff5f'], dungUlt: ['潜能爆发', '#b7ff4a'],
+      vectorUlt: ['矢量升维', '#5ff0d6']
+    };
+    const info = map[e.status];
+    if (!info) return;
+    addText(e.x, e.y - 8, info[0], info[1], 11, 600);
+    if (e.status === 'refresh' || e.status === 'invuln') addRing(e.x, e.y + 12, 46, e.color, 1.2, .35);
+    if (e.status === 'newleafBoost') {
+      addRing(e.x, e.y + 10, 64, '#d8ff5f', 2, .5);
+      for (let i = 0; i < 9; i++) {
+        const a = U.rand(0, Math.PI * 2);
+        addParticle({
+          x: e.x, y: e.y - 10, vx: Math.cos(a) * U.rand(70, 190), vy: Math.sin(a) * U.rand(70, 160) - 30,
+          size: U.rand(1.5, 3.4), color: i % 2 ? '#d8ff5f' : '#86c97b', life: U.rand(.3, .62), gravity: -20, kind: 'star'
+        });
+      }
+    }
+    if (e.status === 'dungUlt') {
+      addRing(e.x, e.y + 14, 118, '#b7ff4a', 3.2, .7);
+      S.flash = Math.max(S.flash, .1);
+      S.flashColor = '#b7ff4a';
+      for (let i = 0; i < 18; i++) {
+        const a = U.rand(0, Math.PI * 2);
+        addParticle({
+          x: e.x + Math.cos(a) * U.rand(8, 30), y: e.y - U.rand(0, 40),
+          vx: Math.cos(a) * U.rand(50, 200), vy: -U.rand(30, 130),
+          size: U.rand(1.6, 4), color: i % 3 ? '#b7ff4a' : '#8fbe2f', life: U.rand(.4, .85), gravity: -30, kind: 'smoke'
+        });
+      }
+    }
+    if (e.status === 'vectorUlt') {
+      addRing(e.x, e.y + 12, 96, e.color || '#5ff0d6', 2.6, .6);
+      for (let i = 0; i < 14; i++) {
+        const a = i / 14 * Math.PI * 2;
+        addParticle({
+          x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 16 - 20,
+          vx: Math.cos(a) * U.rand(90, 230), vy: Math.sin(a) * U.rand(50, 150) - 60,
+          size: U.rand(1.2, 3), color: i % 2 ? (e.color || '#5ff0d6') : '#f4fffc',
+          life: U.rand(.3, .65), gravity: -30, kind: 'star'
+        });
+      }
+    }
+    if (e.status === 'stun') {
+      for (let i = 0; i < 4; i++) addParticle({ x: e.x + U.rand(-18, 18), y: e.y, vx: U.rand(-40, 40), vy: -U.rand(20, 60), size: 2, color: '#ffe27b', life: .4, gravity: -30 });
+    }
+  }
+
+  /* ============================================================
+     fx update and render
+     ============================================================ */
+  function updateFx(dt) {
+    if (!S) return;
+    S.particles.forEach((p) => {
+      p.life -= dt;
+      p.vy += p.gravity * dt;
+      p.vx *= Math.pow(p.drag, dt * 60);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    });
+    S.particles = S.particles.filter((p) => p.life > 0);
+    S.rings.forEach((r) => {
+      r.life -= dt;
+      r.r += (r.maxR - r.r) * Math.min(1, dt * 12);
+    });
+    S.rings = S.rings.filter((r) => r.life > 0);
+    S.slashes.forEach((s) => { s.life -= dt; });
+    S.slashes = S.slashes.filter((s) => s.life > 0);
+    S.texts.forEach((t) => {
+      t.life -= dt;
+      t.y += t.vy * dt;
+      t.vy *= .94;
+      t.x += t.drift * dt;
+    });
+    S.texts = S.texts.filter((t) => t.life > 0);
+    S.lines.forEach((l) => { l.life -= dt; });
+    S.lines = S.lines.filter((l) => l.life > 0);
+  }
+
+  function updateCamera(dt) {
+    if (!S) return;
+    const engine = S.engine;
+    const arenaH = engine.arenaH || 720;
+    const fullHeightScale = S.cssH / arenaH;
+    const baseScale = fullHeightScale * 1.36;
+    let desiredScale = baseScale;
+    let focusX = engine.p1 ? engine.p1.x : engine.arenaW / 2;
+    let focusY = engine.p1 ? engine.p1.y : arenaH - 100;
+    if (S.config.mode === 'survival') {
+      const p1 = engine.p1;
+      const near = engine.fighters.filter((f) => f !== p1 && !f.dead).sort((a, b) => Math.abs(a.x - p1.x) - Math.abs(b.x - p1.x))[0];
+      if (p1 && near) focusX = p1.x + (near.x - p1.x) * .28;
+      if (p1) focusY = p1.y - 30;
+    } else if (engine.p1 && engine.p2) {
+      focusX = (engine.p1.x + engine.p2.x) / 2;
+      focusY = (engine.p1.y + engine.p2.y) / 2 - 40;
+      const spread = Math.abs(engine.p1.x - engine.p2.x) + Math.max(engine.p1.w, engine.p2.w) + 230;
+      const fit = Math.min(baseScale, S.cssW / Math.max(spread, 700));
+      const minimum = Math.min(baseScale, S.cssW / engine.arenaW);
+      desiredScale = Math.max(minimum, fit);
+    }
+    // Slow-motion camera: only a gentle nudge toward the trigger. The normal
+    // two-fighter framing stays dominant so the opponent's position and
+    // animation remain easy to read.
+    const cine = engine.cinematicState ? engine.cinematicState() : null;
+    const cineActive = !!(cine && cine.active);
+    if (cineActive) {
+      const focusFighters = cine.triggers
+        .map((t) => engine.getFighter(t.fighterId))
+        .filter((f) => f && !f.dead);
+      if (focusFighters.length) {
+        const triggerX = focusFighters.reduce((n, f) => n + f.x, 0) / focusFighters.length;
+        const triggerY = focusFighters.reduce((n, f) => n + (f.y - f.h * .55), 0) / focusFighters.length;
+        const focusBlend = focusFighters.length > 1 ? .06 : .12;
+        focusX += U.clamp((triggerX - focusX) * focusBlend, -70, 70);
+        focusY += U.clamp((triggerY - focusY) * focusBlend * .6, -40, 40);
+        const zoomCap = Math.min(baseScale * (focusFighters.length > 1 ? 1.03 : 1.06), S.cssW / 1000);
+        desiredScale = Math.max(desiredScale, Math.min(zoomCap, desiredScale * (focusFighters.length > 1 ? 1.015 : 1.03)));
+      }
+    }
+    if (!S.initializedCamera) {
+      S.zoomScale = desiredScale;
+      S.initializedCamera = true;
+    } else {
+      S.zoomScale = U.lerp(S.zoomScale || desiredScale, desiredScale, 1 - Math.exp(-dt * (cineActive ? 6 : 3.5)));
+    }
+    const viewWorldW = S.cssW / S.zoomScale;
+    const viewWorldH = S.cssH / S.zoomScale;
+    // camera coordinates are the top-left corner of the world-space viewport
+    let leftTarget;
+    if (viewWorldW >= engine.arenaW) leftTarget = (engine.arenaW - viewWorldW) / 2;
+    else leftTarget = U.clamp(focusX - viewWorldW / 2, 0, engine.arenaW - viewWorldW);
+    let topTarget;
+    if (viewWorldH >= arenaH) topTarget = 0;
+    else topTarget = U.clamp(focusY - viewWorldH * .6, 0, arenaH - viewWorldH);
+    if (!S.cameraInitialized) {
+      S.camera = leftTarget;
+      S.camY = topTarget;
+      S.cameraInitialized = true;
+    }
+    S.camera = U.lerp(S.camera, leftTarget, 1 - Math.exp(-dt * (cineActive ? 8 : 6)));
+    S.camera = U.clamp(S.camera, Math.min(0, engine.arenaW - viewWorldW), Math.max(0, engine.arenaW - viewWorldW));
+    S.camY = U.lerp(S.camY, topTarget, 1 - Math.exp(-dt * (cineActive ? 8 : 5)));
+    S.camY = U.clamp(S.camY, 0, Math.max(0, arenaH - viewWorldH));
+  }
+
+  function draw() {
+    if (!S) return;
+    const engine = S.engine;
+    const ctx = S.ctx;
+    const dpr = S.dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, S.cssW, S.cssH);
+    const shake = S.shake;
+    const sx = shake ? U.rand(-shake, shake) : 0;
+    const sy = shake ? U.rand(-shake, shake) * .65 : 0;
+    ctx.save();
+    ctx.translate(sx, sy);
+    const baseScale = (S.cssH / (engine.arenaH || 720)) * 1.36;
+    const view = R.drawStage(ctx, S.config.project, engine.arena, {
+      viewW: S.cssW, viewH: S.cssH, game: true, cameraX: S.camera, cameraY: S.camY || 0,
+      time: engine.time, gameScale: S.zoomScale || baseScale
+    });
+    S.camera = view.camX;
+    S.camY = view.camY;
+    // Slow-motion close-up: dim only the battlefield. Actors, projectiles and
+    // their skill colours are drawn after this layer, so they stay untouched.
+    const cine = engine.cinematicState ? engine.cinematicState() : null;
+    if (cine && cine.active) {
+      let dimK = 0;
+      cine.triggers.forEach((t) => { dimK = Math.max(dimK, R.cinematicIntensity(t)); });
+      R.drawCinematicDim(ctx, S.cssW, S.cssH, dimK);
+    }
+    ctx.save();
+    ctx.translate(-view.camX * view.scale, view.offsetY - view.camY * view.scale);
+    ctx.scale(view.scale, view.scale);
+    // zoned effects below actors
+    engine.zones.forEach((z) => R.drawZone(ctx, z, engine.time));
+    // 矢量脉冲 is a wide battlefield beam: draw it under the actors so the
+    // fighters stay readable inside the glow.
+    engine.projectiles.forEach((p) => { if (p && p.beam) R.drawProjectile(ctx, p, engine.time); });
+    const cineByFighter = new Map();
+    if (cine && cine.active) cine.triggers.forEach((t) => cineByFighter.set(t.fighterId, t));
+    if (cineByFighter.size) {
+      engine.fighters.forEach((f) => {
+        const entry = cineByFighter.get(f.id);
+        if (entry && !f.dead) R.drawCinematicAura(ctx, f, engine.time, entry, 'back');
+      });
+    }
+    // 八爪鱼干: the mirrored ghost sits behind the real fighters.
+    engine.fighters.forEach((f) => {
+      if (!f || f.dead || !f.phantom) return;
+      const ph = f.phantom;
+      ctx.save();
+      ctx.globalAlpha = .2;
+      ctx.strokeStyle = '#c58bff';
+      ctx.shadowColor = '#c58bff';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.ellipse(ph.x, ph.y - f.h * .5, f.w * .68, f.h * .56, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      const ghost = {
+        x: ph.x, y: ph.y, w: f.w, h: f.h,
+        facing: ph.facing || -f.facing, alpha: ph.alpha || .34,
+        grounded: true, vx: 0, vy: 0, action: 'idle', actionTime: 0,
+        animSeed: f.animSeed, hp: 1, maxHp: 1, shield: 0, dead: false,
+        afterimages: [], hurtFlash: 0, invulnUntil: 0, stunUntil: 0,
+        drUntil: 0, dotUntil: 0, speedUntil: 0, hasteUntil: 0, relics: []
+      };
+      // Tint the ghost violet so the player can tell it apart from the red
+      // dash afterimages; enemy AI still treats its position as a target.
+      const ghostChar = Object.assign({}, f.char, { color: '#564468', accent: '#c58bff' });
+      R.drawFighter(ctx, ghostChar, ghost, engine.time, { showName: false, showRelics: false });
+    });
+    const actors = [];
+    engine.fighters.forEach((f) => {
+      if (f.dead) return;
+      f._render = true;
+      actors.push({ y: f.y, kind: 'fighter', obj: f });
+    });
+    engine.fighters.forEach((f) => { if (f.dead) actors.push({ y: f.y, kind: 'fighter', obj: f }); });
+    engine.minions.forEach((m) => { if (!m.dead) actors.push({ y: m.y, kind: 'minion', obj: m }); });
+    actors.sort((a, b) => a.y - b.y);
+    actors.forEach((a) => {
+      if (a.kind === 'fighter') {
+        R.drawFighter(ctx, a.obj.char, a.obj, engine.time, {
+          showRelics: true,
+          showName: !a.obj.isPlayer1 && a.obj.team !== 'player'
+        });
+      } else {
+        R.drawMinion(ctx, a.obj, engine.time);
+      }
+    });
+    engine.projectiles.forEach((p) => { if (!p.beam) R.drawProjectile(ctx, p, engine.time); });
+    (engine.orbits || []).forEach((o) => R.drawOrbit(ctx, o, engine.time));
+    drawEffects(ctx);
+    if (cineByFighter.size) {
+      engine.fighters.forEach((f) => {
+        const entry = cineByFighter.get(f.id);
+        if (entry && !f.dead) R.drawCinematicAura(ctx, f, engine.time, entry, 'front');
+      });
+    }
+    ctx.restore();
+    // 品粪师 · 潜能爆发: a persistent toxic wash over the whole battlefield.
+    const dungUlt = engine.fighters.find((f) => !f.dead && f.charId === 'char_dung' && f.ultUntil > engine.time);
+    if (dungUlt) {
+      const pulse = .5 + .5 * Math.sin(engine.time * 3.2);
+      const g = ctx.createRadialGradient(S.cssW * .5, S.cssH * .5, S.cssH * .25, S.cssW * .5, S.cssH * .5, S.cssW * .75);
+      g.addColorStop(0, 'rgba(80,140,20,0)');
+      g.addColorStop(.72, `rgba(90,150,20,${.05 + pulse * .03})`);
+      g.addColorStop(1, `rgba(150,220,40,${.12 + pulse * .05})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, S.cssW, S.cssH);
+    }
+    // 矢量升维: a faint coordinate grid over the screen while the window is
+    // open, so the homing-ray duration is visible even with no HUD reading.
+    const vectorUlt = engine.fighters.find((f) => !f.dead && f.char && f.char.mechanics && f.char.mechanics.vector && f.vectorUltUntil > engine.time);
+    if (vectorUlt) {
+      const pulse = .5 + .5 * Math.sin(engine.time * 4);
+      const g = ctx.createRadialGradient(S.cssW * .5, S.cssH * .5, S.cssH * .3, S.cssW * .5, S.cssH * .5, S.cssW * .78);
+      g.addColorStop(0, 'rgba(95,240,214,0)');
+      g.addColorStop(.75, `rgba(95,240,214,${.02 + pulse * .015})`);
+      g.addColorStop(1, `rgba(123,108,255,${.06 + pulse * .02})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, S.cssW, S.cssH);
+      ctx.save();
+      ctx.strokeStyle = `rgba(95,240,214,${.035 + pulse * .02})`;
+      ctx.lineWidth = 1;
+      const gap = 76;
+      const shift = (engine.time * 34) % gap;
+      for (let x = -S.cssH + shift; x < S.cssW + S.cssH; x += gap) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + S.cssH * .55, S.cssH);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (cine) R.drawCinematicFrame(ctx, S.cssW, S.cssH, cine);
+    if (S.flash > 0) {
+      ctx.globalAlpha = S.flash;
+      ctx.fillStyle = S.flashColor;
+      ctx.fillRect(0, 0, S.cssW, S.cssH);
+      ctx.globalAlpha = 1;
+    }
+    // low health vignette
+    if (engine.p1 && !engine.p1.dead && engine.p1.hp / engine.p1.maxHp < .3) {
+      const g = ctx.createRadialGradient(S.cssW / 2, S.cssH / 2, S.cssH * .32, S.cssW / 2, S.cssH / 2, S.cssW * .7);
+      g.addColorStop(0, 'rgba(255,50,40,0)');
+      g.addColorStop(1, 'rgba(255,50,40,.22)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, S.cssW, S.cssH);
+    }
+    ctx.restore();
+    drawOffscreenMarkers(ctx, view);
+  }
+
+  function drawEffects(ctx) {
+    const time = S.engine.time;
+    // ring effects
+    S.rings.forEach((r) => {
+      const k = U.clamp(r.life / r.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = k * .7;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = r.width;
+      ctx.shadowColor = r.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.r, r.r * .52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+    // slashes
+    S.slashes.forEach((s) => {
+      const k = U.clamp(s.life / s.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = k * .85;
+      ctx.strokeStyle = s.color;
+      ctx.shadowColor = s.color;
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = s.shape === 'normal' ? 3 : 5;
+      ctx.beginPath();
+      if (s.shape === 'dash') {
+        if (s.angle != null) {
+          // Free-angle dash slash (the Ronin's blink-slashes).
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.angle);
+          ctx.moveTo(0, 0);
+          ctx.lineTo(s.range, -8);
+        } else {
+          const dir = s.facing;
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(s.x + dir * s.range, s.y - 8);
+        }
+      } else if (s.shape === 'ronin') {
+        // The Doomsday Ronin's normal slash: a long, tall crescent with a
+        // white-hot leading edge, not the thin arc used by the rest of the
+        // roster.
+        const dir = s.facing;
+        const hgt = s.height || 110;
+        const x0 = s.x + dir * s.range * .06;
+        const g = ctx.createLinearGradient(x0, s.y - hgt, x0 + dir * s.range, s.y + hgt);
+        g.addColorStop(0, R.rgba(s.color, 0));
+        g.addColorStop(.35, R.rgba(s.color, .5));
+        g.addColorStop(.7, R.rgba(s.color, .92));
+        g.addColorStop(1, 'rgba(255,244,218,.95)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x0, s.y - hgt);
+        ctx.bezierCurveTo(x0 + dir * s.range * .55, s.y - hgt * .98, x0 + dir * s.range * .92, s.y - hgt * .5, x0 + dir * s.range, s.y);
+        ctx.bezierCurveTo(x0 + dir * s.range * .92, s.y + hgt * .5, x0 + dir * s.range * .55, s.y + hgt * .98, x0, s.y + hgt);
+        ctx.bezierCurveTo(x0 + dir * s.range * .42, s.y + hgt * .38, x0 + dir * s.range * .42, s.y - hgt * .38, x0, s.y - hgt);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,247,230,.9)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(x0 + dir * s.range * .02, s.y - hgt * .97);
+        ctx.bezierCurveTo(x0 + dir * s.range * .8, s.y - hgt * .82, x0 + dir * s.range * .98, s.y - hgt * .35, x0 + dir * s.range, s.y);
+        ctx.stroke();
+        ctx.strokeStyle = R.rgba(s.color, .5);
+        ctx.beginPath();
+        ctx.moveTo(x0 + dir * s.range * .2, s.y - hgt * .8);
+        ctx.bezierCurveTo(x0 + dir * s.range * .62, s.y - hgt * .55, x0 + dir * s.range * .7, s.y + hgt * .2, x0 + dir * s.range * .48, s.y + hgt * .72);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      } else {
+        const dir = s.facing;
+        ctx.ellipse(s.x + dir * s.range * .2, s.y, s.range * .78, s.height || 40, 0, dir > 0 ? -1.15 : Math.PI + 1.15, dir > 0 ? 1.0 : Math.PI - 1.0);
+      }
+      ctx.stroke();
+      ctx.restore();
+    });
+    // particles
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    S.particles.forEach((p) => {
+      const k = U.clamp(p.life / p.maxLife, 0, 1);
+      ctx.globalAlpha = k;
+      ctx.fillStyle = p.color;
+      ctx.strokeStyle = p.color;
+      if (p.kind === 'smoke') {
+        ctx.globalAlpha = k * .24;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (1.6 - k * .7), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'shard') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.atan2(p.vy, p.vx));
+        ctx.fillRect(-p.size, -p.size * .35, p.size * 2, p.size * .7);
+        ctx.restore();
+      } else if (p.kind === 'cross') {
+        ctx.globalAlpha = k * .85;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.size, p.y); ctx.lineTo(p.x + p.size, p.y);
+        ctx.moveTo(p.x, p.y - p.size); ctx.lineTo(p.x, p.y + p.size);
+        ctx.stroke();
+      } else if (p.kind === 'star') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(time * 2);
+        ctx.fillRect(-p.size, -1.5, p.size * 2, 3);
+        ctx.fillRect(-1.5, -p.size, 3, p.size * 2);
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+    // floating texts
+    S.texts.forEach((t) => {
+      const k = U.clamp(t.life / t.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, k * 2.4);
+      ctx.font = `700 ${t.size}px "Bahnschrift", "Microsoft YaHei UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(4,7,10,.65)';
+      ctx.strokeText(t.text, t.x, t.y);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, t.x, t.y);
+      ctx.restore();
+    });
+    // lines
+    S.lines.forEach((l) => {
+      const k = U.clamp(l.life / l.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = k * .7;
+      ctx.strokeStyle = l.color;
+      ctx.lineWidth = l.width || 1.5;
+      ctx.beginPath();
+      ctx.moveTo(l.x1, l.y1);
+      ctx.lineTo(l.x2, l.y2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function drawOffscreenMarkers(ctx, view) {
+    if (S.config.mode !== 'survival') return;
+    const engine = S.engine;
+    const leftWorld = view.camX;
+    const rightWorld = view.camX + S.cssW / view.scale;
+    ctx.save();
+    engine.fighters.forEach((f) => {
+      if (f.dead || f.isPlayer1) return;
+      if (f.x >= leftWorld + 20 && f.x <= rightWorld - 20) return;
+      const screenX = f.x < leftWorld ? 22 : S.cssW - 22;
+      const screenY = U.clamp(view.offsetY + (f.y - 64 - view.camY) * view.scale, 120, S.cssH - 140);
+      ctx.fillStyle = f.char.accent;
+      ctx.shadowColor = f.char.accent;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      if (screenX < 40) { ctx.moveTo(screenX, screenY); ctx.lineTo(screenX + 14, screenY - 9); ctx.lineTo(screenX + 14, screenY + 9); }
+      else { ctx.moveTo(screenX, screenY); ctx.lineTo(screenX - 14, screenY - 9); ctx.lineTo(screenX - 14, screenY + 9); }
+      ctx.fill();
+      ctx.font = '600 9px "Microsoft YaHei UI", sans-serif';
+      ctx.textAlign = screenX < 40 ? 'left' : 'right';
+      ctx.fillStyle = 'rgba(240,238,230,.82)';
+      ctx.fillText(f.char.name, screenX < 40 ? screenX + 18 : screenX - 18, screenY + 3);
+    });
+    ctx.restore();
+  }
+
+  /* ============================================================
+     pause / result / ui
+     ============================================================ */
+  function bindUi() {
+    S.uiHandler = (e) => {
+      const btn = e.target.closest('[data-game-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-game-action');
+      if (action === 'pause') togglePause();
+      else if (action === 'sound') toggleSound();
+      else if (action === 'fps') toggleFps();
+      else if (action === 'quit') quitToLobby();
+      else if (action === 'resume') togglePause();
+      else if (action === 'restart') restart();
+      else if (action === 'training-reset') resetTraining();
+      else if (action === 'quit-result') quitToLobby();
+    };
+    $('#gameUI').addEventListener('click', S.uiHandler);
+    const layer = $('#gameModalLayer');
+    if (layer) {
+      S.layerHandler = (e) => {
+        const btn = e.target.closest('[data-game-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-game-action');
+        if (action === 'resume') togglePause();
+        else if (action === 'restart') restart();
+        else if (action === 'quit') quitToLobby();
+        else if (action === 'sound') toggleSound(true);
+      };
+      layer.addEventListener('click', S.layerHandler);
+    }
+  }
+
+  function togglePause(forceOpen) {
+    if (!S || S.resultShown) return;
+    if (!S.paused || forceOpen === true) openPause();
+    else closePause();
+  }
+  function openPause() {
+    if (!S) return;
+    S.paused = true;
+    S.keys = {};
+    const layer = $('#gameModalLayer');
+    layer.hidden = false;
+    const project = S.config.project;
+    const p1c = S.config.p1.controls || project.controls.p1;
+    const p2c = S.config.p2 && S.config.p2.controls ? S.config.p2.controls : project.controls.p2;
+    const keys = (c) => `<div class="pause-key-grid">${[
+      ['移动', U.keyLabel(c.left) + ' / ' + U.keyLabel(c.right)],
+      ['跳跃', U.keyLabel(c.jump)], ['下闪', U.keyLabel(c.down)],
+      ['攻击', U.keyLabel(c.normal)], ['技能 1', U.keyLabel(c.skill1)],
+      ['技能 2', U.keyLabel(c.skill2)], ['大招', U.keyLabel(c.ultimate)],
+      ['左/右闪', U.keyLabel(c.dashLeft) + ' / ' + U.keyLabel(c.dashRight)]
+    ].map(([k, v]) => `<span><em>${k}</em><b>${v}</b></span>`).join('')}</div>`;
+    layer.innerHTML = `<div class="game-modal pause-modal">
+      <div class="gm-kicker">对战暂停</div>
+      <h2>时间就此停住。</h2>
+      <p class="gm-sub">${U.esc(S.config.mode === 'survival' ? '猎场' : '场地')} · ${U.esc(engineArenaName())}</p>
+      <div class="pause-controls">
+        <div class="pause-control-col"><span class="eyebrow">玩家 1</span>${keys(p1c)}</div>
+        ${S.config.mode === 'local' ? `<div class="pause-control-col"><span class="eyebrow">玩家 2</span>${keys(p2c)}</div>` : ''}
+      </div>
+      <div class="gm-actions">
+        <button class="btn primary lg" type="button" data-game-action="resume">${U.icon('play')}继续对战</button>
+        ${S.networkHost ? '' : `<button class="btn outline" type="button" data-game-action="restart">${U.icon('refresh')}重新开始</button>`}
+        <button class="btn ghost" type="button" data-game-action="sound">${U.icon(U.Audio.isEnabled() ? 'sound' : 'mute')}声音</button>
+        <button class="btn danger" type="button" data-game-action="quit">${U.icon('close')}${S.networkHost ? '结束联机对战' : '退出对战'}</button>
+      </div>
+      <div class="gm-note">${S.networkHost ? '联机对战中，你暂停时挑战者需要等待。' : 'Esc / P 继续 · M 静音 · F 帧率'}</div>
+    </div>`;
+    U.Audio.play('close');
+    if (S.networkHost) {
+      try { S.networkHost.send({ type: 'hostPaused', paused: true }); } catch (_) {}
+    }
+  }
+  function closePause() {
+    if (!S) return;
+    S.paused = false;
+    S.lastTime = performance.now();
+    S.acc = 0;
+    S.keys = {};
+    const layer = $('#gameModalLayer');
+    if (layer) { layer.hidden = true; layer.innerHTML = ''; }
+    if (S.networkHost) {
+      try { S.networkHost.send({ type: 'hostPaused', paused: false }); } catch (_) {}
+    }
+    U.Audio.resume();
+  }
+
+  function engineArenaName() {
+    if (!S) return '';
+    return D.getArena(S.config.project, S.config.arenaId).name;
+  }
+
+  function toggleSound(force) {
+    if (!S) return;
+    const enabled = U.Audio.isEnabled();
+    U.Audio.setEnabled(!enabled);
+    if (S.config.project && S.config.project.settings) S.config.project.settings.sound = !enabled;
+    const buttons = U.$$('[data-game-action="sound"]', $('#gameUI'));
+    buttons.forEach((b) => { b.innerHTML = U.icon(U.Audio.isEnabled() ? 'sound' : 'mute'); });
+    if (force) {
+      const layer = $('#gameModalLayer');
+      const btn = layer && layer.querySelector('[data-game-action="sound"]');
+      if (btn) btn.innerHTML = U.icon(U.Audio.isEnabled() ? 'sound' : 'mute') + '声音';
+    }
+    if (S.resultShown) {
+      // result overlay does not display sound button
+    }
+    if (!enabled) U.Audio.play('click');
+  }
+
+  function toggleFps() {
+    if (!S) return;
+    if (!S.hud.fps) return;
+    S.hud.fps.hidden = !S.hud.fps.hidden;
+    if (!S.hud.fps.hidden) {
+      S.hud.fps.hidden = false;
+    }
+    updateHud(true);
+  }
+
+  function endGame() {
+    if (!S || S.ended) return;
+    S.ended = true;
+    S.resultTimer = 0;
+    S.keys = {};
+    const engine = S.engine;
+    if (S.config.project.settings && S.config.project.settings.sound !== false) {
+      if (engine.winner === 'player') U.Audio.play('win');
+      else if (engine.winner === 'draw') U.Audio.play('close');
+      else U.Audio.play('lose');
+    }
+    addRing(engine.p1 ? engine.p1.x : engine.arenaW / 2, 600, 180, engine.winner === 'player' ? '#d8ff5f' : '#ff6d5a', 3, 1.4);
+  }
+
+  function showResult() {
+    if (!S || S.resultShown) return;
+    S.resultShown = true;
+    S.paused = true;
+    const engine = S.engine;
+    const layer = $('#gameModalLayer');
+    layer.hidden = false;
+    const mode = S.config.mode;
+    const winner = engine.winner;
+    const win = winner === 'player';
+    const draw = winner === 'draw';
+    let title, kicker, subtitle;
+    if (draw) { title = '平局'; kicker = '双双倒地'; subtitle = engine.endReason || '没有人还站着。'; }
+    else if (mode === 'local') { title = win ? '玩家 1 获胜' : '玩家 2 获胜'; kicker = 'LOCAL VERSUS / 对战结束'; subtitle = engine.endReason || ''; }
+    else if (mode === 'survival') { title = win ? '你活下来了' : '围猎结束'; kicker = win ? 'HUNT / 围猎结束' : 'HUNTED / 你已倒下'; subtitle = engine.endReason || ''; }
+    else { title = win ? '胜利' : '失败'; kicker = win ? '对手倒地' : '你已倒地'; subtitle = engine.endReason || ''; }
+    const statsFighter = mode === 'local' ? (win ? engine.p1 : engine.p2) : engine.p1;
+    const s = statsFighter ? statsFighter.stats : { damageDealt: 0, damageTaken: 0, healing: 0, kills: 0, casts: 0 };
+    const used = Math.max(0, Math.round(engine.duration - engine.timeLeft));
+    const mvp = statsFighter ? statsFighter.char : { name: '' };
+    layer.innerHTML = `<div class="game-modal result-modal ${win ? 'is-win' : draw ? 'is-draw' : 'is-lose'}">
+      <div class="result-crest">${draw ? '◇' : win ? '✦' : '✧'}</div>
+      <div class="gm-kicker">${U.esc(kicker)}</div>
+      <h2>${U.esc(title)}</h2>
+      <p class="gm-sub">${U.esc(subtitle)}</p>
+      <div class="result-fighter">${U.esc(mvp.name)} <span>· ${U.esc(mvp.title || '')}</span></div>
+      <div class="result-stats">
+        <div><span>造成伤害</span><b>${Math.round(s.damageDealt)}</b></div>
+        <div><span>承受伤害</span><b>${Math.round(s.damageTaken)}</b></div>
+        <div><span>治疗量</span><b>${Math.round(s.healing)}</b></div>
+        <div><span>击杀</span><b>${s.kills}</b></div>
+        <div><span>施放技能</span><b>${s.casts}</b></div>
+        <div><span>对战时长</span><b>${U.formatTime(used)}</b></div>
+      </div>
+      <div class="gm-actions">
+        ${S.networkHost ? '' : `<button class="btn primary lg" type="button" data-game-action="restart">${U.icon('refresh')}再来一局</button>`}
+        <button class="btn ${S.networkHost ? 'primary' : 'outline'} lg" type="button" data-game-action="quit">${U.icon('arrow-left')}返回准备开打</button>
+        <button class="btn ghost" type="button" data-game-action="sound">${U.icon(U.Audio.isEnabled() ? 'sound' : 'mute')}声音</button>
+      </div>
+      <div class="gm-note">${S.networkHost ? '联机对战已结束 · ' : ''}${U.esc(engineArenaName())} · ${U.esc(MODE_LABEL[mode] || '')}</div>
+    </div>`;
+  }
+
+  function restart() {
+    if (!S) return;
+    const config = S.config;
+    const options = S.options;
+    stop({ silent: true });
+    start(config, Object.assign({}, options, { silent: true }));
+  }
+  function quitToLobby() {
+    if (S && S.options && S.options.onQuit) {
+      const fn = S.options.onQuit;
+      stop({ silent: true });
+      fn();
+      return;
+    }
+    stop();
+  }
+
+  /* expose a small debug hook for automated smoke tests */
+  function stepSimulation(seconds) {
+    if (!S || !S.engine) return;
+    const span = Math.max(0, Number(seconds) || 0);
+    const steps = Math.max(0, Math.min(900, Math.round(span / FIXED)));
+    for (let i = 0; i < steps; i++) {
+      applyLocalInputs();
+      S.engine.update(FIXED);
+      const events = S.engine.consumeEvents();
+      if (events.length) handleEvents(events);
+      updateFx(FIXED * (S.engine.timeScale || 1));
+      S.shake = Math.max(0, S.shake - FIXED * 24);
+      if (S.flash > 0) S.flash = Math.max(0, S.flash - FIXED * 2.4);
+      if (S.engine.phase === 'over') break;
+    }
+    updateCamera(span);
+  }
+  function redraw() {
+    if (!S) return;
+    draw();
+    updateHud(true);
+  }
+
+  function setRemoteInput(input) {
+    if (!S || !S.engine || !input) return;
+    const f = S.engine.getFighter('f_p2');
+    if (!f || f.dead || !f.remote) return;
+    const inp = f.input;
+    ['left', 'right', 'up', 'down', 'normal', 'jump', 'skill1', 'skill2', 'ultimate', 'dashLeft', 'dashRight'].forEach((k) => {
+      if (Object.prototype.hasOwnProperty.call(input, k)) inp[k] = !!input[k];
+    });
+    if (input.pressed && typeof input.pressed === 'object') {
+      ['jump', 'normal', 'skill1', 'skill2', 'ultimate', 'dashLeft', 'dashRight', 'down'].forEach((k) => {
+        if (input.pressed[k]) inp.pressed[k] = true;
+      });
+    }
+  }
+
+  function networkNotice(title, message) {
+    if (!S || S.resultShown) return;
+    S.paused = true;
+    const layer = $('#gameModalLayer');
+    if (!layer) return;
+    layer.hidden = false;
+    layer.innerHTML = `<div class="game-modal">
+      <div class="gm-kicker">CONNECTION LOST / 连接断开</div>
+      <h2>${U.esc(title || '连接断开')}</h2>
+      <p class="gm-sub">${U.esc(message || '对手离开了，或者连接已断开。')}</p>
+      <div class="gm-actions">
+        <button class="btn primary lg" type="button" data-game-action="quit">${U.icon('arrow-left')}返回准备开打</button>
+      </div>
+      <div class="gm-note">本场对战不会保存到本地项目。</div>
+    </div>`;
+  }
+
+  SF.Battle = {
+    start, stop, setRemoteInput, networkNotice,
+    isRunning() { return !!S; },
+    isOnlineHost() { return !!(S && S.networkHost); },
+    debug() {
+      if (!S) return null;
+      return {
+        state: S,
+        engine: S.engine,
+        skipCountdown() { S.engine.countdown = 0; },
+        setPaused(v) { S.paused = !!v; },
+        advance(seconds) { stepSimulation(seconds); redraw(); },
+        redraw,
+        config: S.config
+      };
+    }
+  };
+})(window.SF);

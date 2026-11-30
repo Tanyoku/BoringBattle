@@ -1,0 +1,31 @@
+﻿
+[1] the shared range
+  ok   the minimum is still 4 px
+  ok   the ceiling is 200 px, not 40
+  ok   clampProjectileSize keeps a legal value
+  ok   clampProjectileSize caps at 200
+  ok   clampProjectileSize floors at 4
+  ok   a missing or zero value falls back to 10
+
+[2] every character can be given a big projectile
+  ok   several characters have editable projectiles
+  ok   a save round trip keeps every big size
+  ok   海啸斩 is no longer pinned to 40
+  ok   5000 is capped at 200
+  ok   -12 is floored at 4
+
+[3] old saves keep the sizes they already had
+  ok   existing sizes are untouched by the v12 migration
+  ok   the Ronin keeps his 40 px wave
+
+[4] the size reaches the real projectile
+  ok   the skill fires five 120 px knives
+  ok   the normal attack fires a 64 px knife
+  ok   the hitbox radius follows the size
+  ok   skill amp scales the bigger size
+
+[5] the orbit and barrage paths read the same field
+  ok   环绕飞刀 carries the 150 px size
+  ok   一百五十把飞刀 carries the 70 px size
+
+ALL CHECKS PASSED

@@ -1,0 +1,230 @@
+﻿
+=== SAVE ===
+version 22 name 无聊的格斗 chars 11 relics 31 arenas 6
+characters:
+  0 char_lan 岚 sealed=true hp=300 skills=突进斩/风刃/千刃斩
+  1 char_shi 蚀 sealed=true hp=312 skills=碰触/脱壳/黑水
+  2 char_li 砾 sealed=true hp=330 skills=裂地/石墙/山崩
+  3 char_yuan 鸢 sealed=true hp=285 skills=缠线/后跳/羽毛雨
+  4 char_newleaf 新叶忍者 sealed=false hp=295 skills=五把飞刀/环绕飞刀/一百五十把飞刀
+  5 char_dung 品粪师 sealed=false hp=300 skills=大粪弹/粪射线/潜能爆发
+  6 char_ronin 末日浪人 sealed=false hp=220 skills=海啸斩/五连无明/七十五次送葬
+  7 char_vector 矢量之王 sealed=false hp=300 skills=矢量脉冲/矢量加护/矢量升维
+  8 char_boxer 拳击手 sealed=false hp=300 skills=潜能爆发/贴身闪/无终连打
+  9 char_bolan 波澜 sealed=false hp=300 skills=水花刀/水瀑流朦/波塞冬之潮
+  10 char_gospel 福音 sealed=false hp=300 skills=环星祈愿/圣井/圣骑士团
+relics:
+  0 relic_feather 红羽毛 sealed=true owner=-
+  1 relic_iron 重铁片 sealed=true owner=-
+  2 relic_prism 反光片 sealed=true owner=-
+  3 relic_cocoon 虫茧 sealed=true owner=-
+  4 relic_hourglass 逆流沙漏 sealed=true owner=-
+  5 relic_bell 铃铛 sealed=true owner=-
+  6 relic_coil 磁石 sealed=true owner=-
+  7 relic_claw 裂地拳套 sealed=true owner=-
+  8 relic_wick 长明灯芯 sealed=true owner=-
+  9 relic_fastshoe 疾行鞋 sealed=false owner=char_lan
+  10 relic_bumpad 软垫 sealed=false owner=char_shi
+  11 relic_permit 拆地证 sealed=false owner=char_li
+  12 relic_spool 线轴 sealed=false owner=char_yuan
+  13 relic_springbud 春天芽 sealed=false owner=char_newleaf
+  14 relic_loop 回环之物 sealed=false owner=char_dung
+  15 relic_octopus 八爪鱼干 sealed=false owner=char_ronin
+  16 relic_pocketpulse 袖珍脉冲 sealed=false owner=char_vector
+  17 relic_oldphoto 旧相片 sealed=false owner=char_boxer
+  18 relic_birdfeather 鸟毛 sealed=false owner=-
+  19 relic_meteor 奥义流星 sealed=false owner=-
+  20 relic_shieldsiphon 坚固护盾 sealed=false owner=-
+  21 relic_coupon 折扣券 sealed=false owner=-
+  22 relic_piston 锈蚀活塞 sealed=false owner=-
+  23 relic_bloodrune 血符纹 sealed=false owner=-
+  24 relic_liquidnitrogen 便携式液氮 sealed=false owner=-
+  25 relic_magnifier 放大镜 sealed=false owner=-
+  26 relic_tidesong 潮信歌 sealed=false owner=char_bolan
+  27 relic_rottenfruit 腐烂水果 sealed=false owner=-
+  28 relic_cactus 仙人球 sealed=false owner=-
+  29 relic_cookie 杏子曲奇 sealed=false owner=-
+  30 relic_darkcross 黯淡十字 sealed=false owner=char_gospel
+lobby {
+  "mode": "custom",
+  "arenaId": "arena_plain",
+  "slots": [
+    {
+      "charId": "char_ronin",
+      "awaken": false,
+      "ai": false,
+      "team": 0,
+      "relicIds": [
+        "relic_octopus",
+        "relic_birdfeather",
+        "relic_meteor"
+      ]
+    },
+    {
+      "charId": "char_vector",
+      "awaken": true,
+      "ai": true,
+      "team": 2,
+      "relicIds": [
+        "relic_shieldsiphon",
+        "relic_liquidnitrogen",
+        "relic_meteor"
+      ]
+    },
+    {
+      "charId": "char_boxer",
+      "awaken": false,
+      "ai": true,
+      "team": 1,
+      "relicIds": [
+        "relic_coupon",
+        "relic_piston",
+        "relic_bloodrune"
+      ]
+    },
+    {
+      "charId": "char_bolan",
+      "awaken": false,
+      "ai": true,
+      "team": 1,
+      "relicIds": [
+        "relic_liquidnitrogen",
+        "relic_magnifier",
+        "relic_tidesong"
+      ]
+    },
+    {
+      "charId": "",
+      "awaken": false,
+      "ai": true,
+      "team": 0,
+      "relicIds": []
+    },
+    {
+      "charId": "",
+      "awaken": false,
+      "ai": true,
+      "team": 0,
+      "relicIds": []
+    }
+  ],
+  "duration": 300,
+  "minionLevel": "none",
+  "difficulty": "normal"
+}
+
+=== DEFAULT ===
+version 22 name 无聊的格斗 chars 11 relics 31 arenas 6
+characters:
+  0 char_lan 岚 sealed=true hp=300 skills=突进斩/风刃/千刃斩
+  1 char_shi 蚀 sealed=true hp=312 skills=碰触/脱壳/黑水
+  2 char_li 砾 sealed=true hp=330 skills=裂地/石墙/山崩
+  3 char_yuan 鸢 sealed=true hp=285 skills=缠线/后跳/羽毛雨
+  4 char_newleaf 新叶忍者 sealed=false hp=295 skills=五把飞刀/环绕飞刀/一百五十把飞刀
+  5 char_dung 品粪师 sealed=false hp=300 skills=大粪弹/粪射线/潜能爆发
+  6 char_ronin 末日浪人 sealed=false hp=220 skills=海啸斩/五连无明/七十五次送葬
+  7 char_vector 矢量之王 sealed=false hp=300 skills=矢量脉冲/矢量加护/矢量升维
+  8 char_boxer 拳击手 sealed=false hp=300 skills=潜能爆发/贴身闪/无终连打
+  9 char_bolan 波澜 sealed=false hp=300 skills=水花刀/水瀑流朦/波塞冬之潮
+  10 char_gospel 福音 sealed=false hp=300 skills=环星祈愿/圣井/圣骑士团
+relics:
+  0 relic_feather 红羽毛 sealed=true owner=-
+  1 relic_iron 重铁片 sealed=true owner=-
+  2 relic_prism 反光片 sealed=true owner=-
+  3 relic_cocoon 虫茧 sealed=true owner=-
+  4 relic_hourglass 逆流沙漏 sealed=true owner=-
+  5 relic_bell 铃铛 sealed=true owner=-
+  6 relic_coil 磁石 sealed=true owner=-
+  7 relic_claw 裂地拳套 sealed=true owner=-
+  8 relic_wick 长明灯芯 sealed=true owner=-
+  9 relic_fastshoe 疾行鞋 sealed=false owner=char_lan
+  10 relic_bumpad 软垫 sealed=false owner=char_shi
+  11 relic_permit 拆地证 sealed=false owner=char_li
+  12 relic_spool 线轴 sealed=false owner=char_yuan
+  13 relic_springbud 春天芽 sealed=false owner=char_newleaf
+  14 relic_loop 回环之物 sealed=false owner=char_dung
+  15 relic_octopus 八爪鱼干 sealed=false owner=char_ronin
+  16 relic_pocketpulse 袖珍脉冲 sealed=false owner=char_vector
+  17 relic_oldphoto 旧相片 sealed=false owner=char_boxer
+  18 relic_birdfeather 鸟毛 sealed=false owner=-
+  19 relic_meteor 奥义流星 sealed=false owner=-
+  20 relic_shieldsiphon 坚固护盾 sealed=false owner=-
+  21 relic_coupon 折扣券 sealed=false owner=-
+  22 relic_piston 锈蚀活塞 sealed=false owner=-
+  23 relic_bloodrune 血符纹 sealed=false owner=-
+  24 relic_liquidnitrogen 便携式液氮 sealed=false owner=-
+  25 relic_magnifier 放大镜 sealed=false owner=-
+  26 relic_tidesong 潮信歌 sealed=false owner=char_bolan
+  27 relic_rottenfruit 腐烂水果 sealed=false owner=-
+  28 relic_cactus 仙人球 sealed=false owner=-
+  29 relic_cookie 杏子曲奇 sealed=false owner=-
+  30 relic_darkcross 黯淡十字 sealed=false owner=char_gospel
+lobby {
+  "mode": "custom",
+  "arenaId": "arena_plain",
+  "slots": [
+    {
+      "charId": "char_ronin",
+      "awaken": false,
+      "ai": false,
+      "team": 0,
+      "relicIds": [
+        "relic_octopus",
+        "relic_birdfeather",
+        "relic_meteor"
+      ]
+    },
+    {
+      "charId": "char_vector",
+      "awaken": true,
+      "ai": true,
+      "team": 2,
+      "relicIds": [
+        "relic_shieldsiphon",
+        "relic_liquidnitrogen",
+        "relic_meteor"
+      ]
+    },
+    {
+      "charId": "char_boxer",
+      "awaken": false,
+      "ai": true,
+      "team": 1,
+      "relicIds": [
+        "relic_coupon",
+        "relic_piston",
+        "relic_bloodrune"
+      ]
+    },
+    {
+      "charId": "char_bolan",
+      "awaken": false,
+      "ai": true,
+      "team": 1,
+      "relicIds": [
+        "relic_liquidnitrogen",
+        "relic_magnifier",
+        "relic_tidesong"
+      ]
+    },
+    {
+      "charId": "",
+      "awaken": false,
+      "ai": true,
+      "team": 0,
+      "relicIds": []
+    },
+    {
+      "charId": "",
+      "awaken": false,
+      "ai": true,
+      "team": 0,
+      "relicIds": []
+    }
+  ],
+  "duration": 300,
+  "minionLevel": "none",
+  "difficulty": "normal"
+}
+
+=== DIFF default -> save (2) ===

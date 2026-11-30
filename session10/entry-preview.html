@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Entry art preview · v0.9.16</title>
+<style>
+  :root { color-scheme: dark; }
+  html,body { margin:0; background:#070a0e; color:#d8dee5; font-family:"Microsoft YaHei UI",sans-serif; }
+  h1 { font-size:20px; margin:18px 22px 4px; }
+  p { margin:0 22px 14px; color:#8a96a2; font-size:12px; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 18px 20px; }
+  .cell { background:#0b1016; border:1px solid #1d2731; border-radius:8px; overflow:hidden; }
+  .cell canvas { display:block; width:100%; height:360px; }
+  .cap { display:flex; justify-content:space-between; padding:6px 9px; font-size:11px; border-top:1px solid #1a232c; }
+  .cap b { color:#d8ff5f; font-weight:600; }
+  .cap em { color:#8a96a2; font-style:normal; }
+  .wide { grid-column:span 2; }
+  .wide canvas { height:440px; }
+</style>
+</head>
+<body>
+<h1>进场立绘 · 全角色预演</h1>
+<p>数据全部来自 sampleProject；不回写任何存档字段。上面 = 基础形态，下面 = 觉醒形态。</p>
+<div class="grid" id="grid"></div>
+<script src="../js/data.js"></script>
+<script src="../js/util.js"></script>
+<script src="../js/render.js"></script>
+<script src="../js/entry-art.js"></script>
+<script>
+  const p = SF.DATA.sampleProject();
+  const chars = p.characters.concat([SF.DATA.dummyCharacter()]);
+  const grid = document.getElementById('grid');
+  const cells = [];
+  for (const c of chars) {
+    for (const aw of [false, true]) {
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (c.form === 'golem' || c.form === 'filth' ? '' : '');
+      const cv = document.createElement('canvas');
+      const cap = document.createElement('div');
+      cap.className = 'cap';
+      cap.innerHTML = `<b>${c.name}</b><em>${SF.DATA.FORM_MAP[c.form]?.name || c.form}${aw ? ' · 觉醒' : ''}${c.sealed ? ' · 封存' : ''}</em>`;
+      cell.appendChild(cv); cell.appendChild(cap);
+      grid.appendChild(cell);
+      cells.push({ cv, c, aw });
+    }
+  }
+  // one big overlay test at the bottom
+  const wide = document.createElement('div');
+  wide.className = 'cell wide';
+  const wc = document.createElement('canvas');
+  wc.style.height = '440px';
+  wide.appendChild(wc);
+  const wcap = document.createElement('div'); wcap.className='cap'; wcap.innerHTML='<b>Countdown overlay</b><em>P1 vs P2 + hunters</em>';
+  wide.appendChild(wcap); grid.appendChild(wide);
+  const wide2 = document.createElement('div');
+  wide2.className = 'cell wide';
+  const wc2 = document.createElement('canvas');
+  wc2.style.height = '440px';
+  wide2.appendChild(wc2);
+  const wcap2 = document.createElement('div'); wcap2.className='cap'; wcap2.innerHTML='<b>Countdown overlay · awakened</b><em>left awakened / 3 hunters</em>';
+  wide2.appendChild(wcap2); grid.appendChild(wide2);
+
+  const get = (id) => chars.find(c => c.id === id);
+  const awake = (id) => { const c = get(id); return c ? SF.DATA.awakenCharacter(c) : null; };
+
+  function fit(cv) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = cv.getBoundingClientRect();
+    const w = Math.max(120, Math.round(r.width)), h = Math.max(120, Math.round(r.height));
+    if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
+      cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    return { ctx, w, h };
+  }
+
+  function draw(now) {
+    const t = now / 1000;
+    for (const cell of cells) {
+      const { ctx, w, h } = fit(cell.cv);
+      // checker / gradient backdrop
+      const g = ctx.createLinearGradient(0,0,w,h);
+      g.addColorStop(0,'#0a0e13'); g.addColorStop(1,'#0d141c');
+      ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+      const c = cell.aw ? awakeFor(cell.c) : cell.c;
+      SF.Render.drawEntryPortrait(ctx, c, {
+        x: w * .5, y: h * .92, height: h * .88, dir: 1, time: t, awakened: cell.aw
+      });
+      ctx.fillStyle='rgba(216,255,95,.6)'; ctx.font='9px Consolas'; ctx.textAlign='left';
+      ctx.fillText(SF.DATA.FORM_MAP[cell.c.form]?.name || cell.c.form, 8, 15);
+    }
+    // overlays
+    {
+      const { ctx, w, h } = fit(wc);
+      const g = ctx.createLinearGradient(0,0,0,h);
+      g.addColorStop(0,'#0c1117'); g.addColorStop(1,'#080b10');
+      ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+      SF.Render.drawEntryOverlay(ctx, {
+        w, h, time: t, enter: 1, exit: 0, modeLabel: '决斗 / 断顶楼',
+        left: [{ char: get('char_newleaf'), awaken: false, tag: 'P1 · 玩家' }],
+        right: [{ char: get('char_ronin'), awaken: false, tag: '对手' }]
+      });
+    }
+    {
+      const { ctx, w, h } = fit(wc2);
+      const g = ctx.createLinearGradient(0,0,0,h);
+      g.addColorStop(0,'#0c1117'); g.addColorStop(1,'#080b10');
+      ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+      SF.Render.drawEntryOverlay(ctx, {
+        w, h, time: t, enter: 1, exit: 0, modeLabel: '围猎 · 觉醒',
+        left: [{ char: awake('char_newleaf'), awaken: true, tag: 'P1 · 玩家' }],
+        right: [
+          { char: get('char_dung'), awaken: false, tag: '猎人 1' },
+          { char: get('char_vector'), awaken: false, tag: '猎人 2' },
+          { char: get('char_ronin'), awaken: false, tag: '猎人 3' }
+        ]
+      });
+    }
+    requestAnimationFrame(draw);
+  }
+  function awakeFor(c) {
+    return SF.DATA.characterHasAwaken(c) ? SF.DATA.awakenCharacter(c) : c;
+  }
+  requestAnimationFrame(draw);
+</script>
+</body>
+</html>

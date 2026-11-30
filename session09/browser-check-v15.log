@@ -1,0 +1,106 @@
+[1] fresh boot on the v15 sample
+  {"ready":true,"version":15,"chars":[{"id":"char_lan","name":"岚","sealed":true},{"id":"char_shi","name":"蚀","sealed":true},{"id":"char_li","name":"砾","sealed":true},{"id":"char_yuan","name":"鸢","sealed":true},{"id":"char_newleaf","name":"新叶忍者","sealed":false},{"id":"char_dung","name":"品粪师","sealed":false},{"id":"char_ronin","name":"末日浪人","sealed":false},{"id":"char_vector","name":"矢量之王","sealed":false}],"lobby":{"p1":"char_newleaf","p2":"char_ronin","awakenMode":"auto","enemies":["char_dung","char_vector","char_ronin"]},"magnifier":true,"rail":"版本 0.9.15 · 本地优先"}
+  ok   the app boots at v15
+  ok   eight fighters, four sealed
+  ok   the sealed names are 岚/蚀/砾/鸢
+  ok   default loadout uses open fighters
+  ok   awakening defaults to auto
+  ok   放大镜 is in the relic pool
+  ok   the rail shows 0.9.15
+
+[2] sealed fighters in the character editor
+  {"names":["岚 岚 / 01封存","蚀 蚀 / 02封存","砾 砾 / 03封存","鸢 鸢 / 04封存","新叶忍者 叶 / 05","品粪师 粪 / 06","末日浪人 浪人 / 07","矢量之王 矢量 / 08"],"sealedBadges":4,"activeSealed":true,"sealSwitch":true,"sealPanel":true,"profileSealed":true,"godmode":"岚"}
+  ok   the strip marks four sealed fighters
+  ok   the active sealed fighter is dimmed
+  ok   the editor opens the seal switch
+  ok   the profile warns that it is sealed
+  ok   clicking the switch unseals the character
+  ok   the strip loses one sealed badge
+  ok   the profile note disappears
+  ok   sealing again restores the default state
+
+[3] awakening editor for 新叶忍者
+  {"tabExists":true,"chips":["✦普通攻击2","1一技能2","2二技能2","★大招3","◈被动1"],"nums":[{"slot":"skill1","key":"damage","value":"8"},{"slot":"skill1","key":"cooldown","value":"3"},{"slot":"skill1","key":"range","value":"1000"},{"slot":"skill1","key":"projectileCount","value":"5"}],"addMod":true,"modifierRows":1,"banner":"\n          \n          觉醒可用：围猎中只有被围猎的一方（玩家）默认进入觉醒，猎人保持普通状态；其他模式在「准备开打 → 觉醒状态」里开启。\n        ","enabled":true,"countText":true}
+  ok   the editor has an awakening tab
+  ok   all five slots are listed
+  ok   skill1 shows the awakened damage 8
+  ok   skill1 also shows cooldown / range / count
+  ok   a trait picker is available for awakening
+  ok   the banner explains the Hunt default (hunted side only)
+  ok   the character awakening is enabled by default
+  ok   the tab badge counts 10 changes
+  ok   the normal-attack awakening tab exposes its five numbers
+  ok   the ranged normal attack includes projectile count
+  ok   the normal attack shows its awakened damage 12
+  ok   the passive awakening tab has traits but no numbers
+  ok   editing a number writes the awakening override
+  ok   the row shows it is overridden
+  ok   the tab badge still counts 10 after replacing an override
+  ok   the awakening trait picker opens
+  ok   picking a trait appends it to the awakening
+  ok   the picker closes after choosing
+  ok   the new trait is rendered in the awakening list
+  ok   the reset button drops the override
+  ok   clearing a slot removes all its awakening changes
+  ok   awakening edits are autosaved
+  ok   a reload keeps the awakening edit
+  ok   a reload keeps the four sealed fighters
+
+[4] battle setup: sealed roster and the awakening switch
+  {"mode":"duel","awakenBtns":["自动*","开启","关闭"],"roster":"本场没有角色进入觉醒","tags":0,"summary":"觉醒关闭"}
+  ok   the lobby defaults to duel
+  ok   awakening auto is off in duel
+  ok   the summary says awakening is off in duel
+  ok   switching awakening on tags both duelists
+  ok   the roster lists the awakened fighters
+  ok   the match config turns awakening on
+  {"tags":1,"enemyTags":0,"roster":"本场觉醒：新叶忍者","summary":"觉醒开启 · 1 名角色","configAwaken":true,"enemyNames":["品粪师","矢量之王"]}
+  ok   Hunt auto-enables awakening
+  ok   Hunt tags the player card only
+  ok   Hunt hunters are not tagged
+  ok   the HUD roster lists only the hunted player
+  ok   the summary counts one awakened fighter
+  {"cards":8,"sealed":4,"disabled":4,"badges":4,"footnote":"同一个角色可以在场上出现多次。已封存（4 个）的角色不会出现在选择里，需要到「角色 → 基础 → 封存状态」里解封。"}
+  ok   the picker still lists all eight fighters
+  ok   the four sealed fighters are disabled
+  ok   the sealed cards carry a lock badge
+  ok   the footnote explains how to unseal
+
+[5] relic icons: 放大镜 and the icon picker
+  {"cardExists":true,"cardIcon":true,"cardPaths":3,"galleryIcons":25,"pickerButtons":25,"autoLabel":["自动","放大镜","羽毛"]}
+  ok   the 放大镜 card shows a drawn icon
+  ok   the icon set is offered in the relic editor
+  {"name":"放大镜","gemIcon":true,"autoActive":true,"status":"当前显示：放大镜 · 已手动指定","iconField":"magnifier"}
+  ok   the 放大镜 editor previews the magnifier icon
+  ok   its icon is set explicitly in the sample
+  ok   the icon picker writes the chosen icon
+  ok   the automatic mode restores the name-based icon
+  ok   a hand-made 放大镜 receives the icon automatically
+
+[6] Hunt battle: awakened fighters, HUD tags and aura
+  {"phase":"fighting","awaken":true,"fighters":[{"name":"新叶忍者","awaken":true,"dmg1":9},{"name":"品粪师","awaken":false,"dmg1":12},{"name":"矢量之王","awaken":false,"dmg1":12}],"hudTags":1,"enemyTags":0,"modeBadge":"围猎 · 觉醒","sub":"剩余猎人 2 / 2 · 小兵 0"}
+  ok   Hunt starts with awakening on
+  ok   only the hunted player is awakened
+  ok   the hunters keep their base kits
+  ok   the HUD tags the player card only
+  ok   the hunter list has no awakening tags
+  ok   the mode badge reads 围猎 · 觉醒
+  ok   awakened newleaf keeps the saved 9 damage override
+  ok   the awakened player can cast while the hunter stays base
+
+[7] duel with awakening off / on, and the training dummy
+  ok   the duel config can switch awakening off
+  ok   no fighter is awakened with the switch off
+  ok   the HUD shows no awakening tags when off
+  ok   the mode badge has no awakening suffix
+  ok   base skill1 damage is used when off
+  ok   the duel config can force awakening on
+  ok   both duelists show the HUD tag
+  ok   awakened numbers reach the duel
+  ok   training never awakens anyone
+  ok   training shows no awakening tags
+
+[8] console health
+  ok   no console errors / exceptions during the run
+
+ALL V15 BROWSER CHECKS PASSED
